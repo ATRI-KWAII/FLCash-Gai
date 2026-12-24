@@ -8,6 +8,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/font_family.dart';
 import 'package:fl_clash/views/theme.dart';
@@ -94,6 +95,51 @@ void main() {
       }
       expect(find.byTooltip('Reset'), findsNothing);
     });
+
+    testWidgets('desktop paper keeps blue and custom colors selectable', (
+      tester,
+    ) async {
+      container
+          .read(themeSettingProvider.notifier)
+          .update((_) => defaultThemeProps);
+      await pumpThemeView(tester);
+
+      ColorScheme scheme(Brightness brightness) =>
+          container.read(genColorSchemeProvider(brightness));
+      expect(readTheme(), defaultThemeProps);
+      expect(scheme(Brightness.light).primary, const Color(0xFFAE472D));
+      expect(
+        scheme(Brightness.light).surfaceContainer,
+        const Color(0xFFF8F7F2),
+      );
+      expect(scheme(Brightness.dark).surface, isNot(const Color(0xFFF8F7F2)));
+
+      await tester.tap(swatch(defaultPrimaryColor));
+      await tester.pumpAndSettle();
+      expect(
+        scheme(Brightness.light).primary,
+        const Color(defaultPrimaryColor),
+      );
+      await tester.tap(swatch(0xFFCB30E0));
+      await tester.pumpAndSettle();
+      expect(
+        scheme(Brightness.light),
+        seededColorScheme(
+          seedColor: const Color(0xFFCB30E0),
+          brightness: Brightness.light,
+        ),
+      );
+      await tester.tap(swatch(0xFFAE472D));
+      await tester.pumpAndSettle();
+      expect(
+        scheme(Brightness.light).surfaceContainer,
+        const Color(0xFFF8F7F2),
+      );
+      expect(find.byTooltip('Reset'), findsNothing);
+      await tester.tap(find.text('Pure black'));
+      await tester.pumpAndSettle();
+      expect(scheme(Brightness.dark).surface, Colors.black);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('picks a color and the style of its scheme', (tester) async {
       await pumpThemeView(tester);

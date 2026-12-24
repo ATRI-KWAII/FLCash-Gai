@@ -7,9 +7,11 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/widgets/icon.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -143,6 +145,205 @@ class AppEnvManager extends ConsumerWidget {
   }
 }
 
+void _handleToPage<T extends Widget>(WidgetRef ref, PageLabel pageLabel) {
+  final focusNode = FocusManager.instance.primaryFocus;
+  final focusContext = focusNode?.context;
+  final preserveNavigationFocus =
+      focusContext?.findAncestorWidgetOfExactType<T>() != null;
+  ref.read(currentPageLabelProvider.notifier).toPage(pageLabel);
+  if (!preserveNavigationFocus || focusNode == null) {
+    return;
+  }
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (focusNode.context != null && focusNode.canRequestFocus) {
+      focusNode.requestFocus();
+    }
+  });
+}
+
+class DesktopNavigationBar extends ConsumerStatefulWidget {
+  const DesktopNavigationBar({super.key});
+
+  @override
+  ConsumerState<DesktopNavigationBar> createState() =>
+      _DesktopNavigationBarState();
+}
+
+class _DesktopNavigationBarState extends ConsumerState<DesktopNavigationBar> {
+  final _selected = GlobalKey();
+  late final ScrollController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = sheetScrollController(context);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _revealSelection() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _selected.currentContext;
+      if (target != null &&
+          _controller.hasClients &&
+          _controller.position.hasContentDimensions) {
+        _controller.position.ensureVisible(
+          target.findRenderObject()!,
+          alignment: 0.5,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(navigationStateProvider);
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = width <= maxLaptopWidth;
+    final controls = ViewScope.windowControlsOf(context);
+    ref.listen(navigationStateProvider, (_, _) => _revealSelection());
+    return SizedBox(
+      height: desktopNavigationHeight,
+      child: Padding(
+        padding: EdgeInsets.only(left: controls.width),
+        child: Row(
+          children: [
+            SizedBox(
+              width: desktopBrandWidth(width),
+              child: IgnorePointer(
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(start: compact ? 16 : 48),
+                  child: Row(
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.mountain,
+                        size: 36,
+                        color: context.colorScheme.primary,
+                      ),
+                      if (!compact) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            appName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.pageTitle
+                                .of(context, emphasized: true)
+                                .asPageTitle(context),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Flexible(
+              child: Shortcuts(
+                shortcuts: const {
+                  SingleActivator(LogicalKeyboardKey.arrowDown):
+                      NextFocusIntent(),
+                  SingleActivator(LogicalKeyboardKey.arrowUp):
+                      PreviousFocusIntent(),
+                },
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (_) {
+                    _revealSelection();
+                    return false;
+                  },
+                  child: Scrollbar(
+                    controller: _controller,
+                    thumbVisibility: true,
+                    child: SingleChildScrollView(
+                      controller: _controller,
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final (index, item)
+                              in state.navigationItems.indexed)
+                            _DesktopDestination(
+                              key: ValueKey(item.label),
+                              item: item,
+                              compact: compact,
+                              selectionKey: index == state.currentIndex
+                                  ? _selected
+                                  : null,
+                              onPressed: () =>
+                                  _handleToPage<DesktopNavigationBar>(
+                                    ref,
+                                    item.label,
+                                  ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 24),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopDestination extends StatelessWidget {
+  const _DesktopDestination({
+    super.key,
+    required this.item,
+    required this.compact,
+    required this.selectionKey,
+    required this.onPressed,
+  });
+
+  final NavigationItem item;
+  final bool compact;
+  final Key? selectionKey;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = selectionKey != null;
+    final colors = context.colorScheme;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 6),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          PressSurface(
+            fill: Colors.transparent,
+            shape: AppShape.sm,
+            selected: selected,
+            foreground: selected ? colors.onSurface : colors.onSurfaceVariant,
+            textStyle: AppTextStyle.callout.of(context, emphasized: selected),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            minimum: const BoxConstraints(minHeight: desktopNavigationHeight),
+            onPressed: onPressed,
+            child: Text(item.label.label, maxLines: 1),
+          ),
+          if (selected)
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: 0,
+              height: 3,
+              child: IgnorePointer(
+                key: selectionKey,
+                child: ColoredBox(color: colors.primary),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Sidebar extends ConsumerWidget {
   const _Sidebar({
     required this.items,
@@ -202,23 +403,6 @@ class AppSidebarContainer extends ConsumerWidget {
     });
   }
 
-  void _handleToPage(WidgetRef ref, PageLabel pageLabel) {
-    final focusNode = FocusManager.instance.primaryFocus;
-    final focusContext = focusNode?.context;
-    final preserveNavigationFocus =
-        focusContext?.findAncestorWidgetOfExactType<NavigationSidebar>() !=
-        null;
-    ref.read(currentPageLabelProvider.notifier).toPage(pageLabel);
-    if (!preserveNavigationFocus || focusNode == null) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (focusNode.context != null && focusNode.canRequestFocus) {
-        focusNode.requestFocus();
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final navigationState = ref.watch(navigationStateProvider);
@@ -229,7 +413,7 @@ class AppSidebarContainer extends ConsumerWidget {
     final page = SurfaceLevel.page.colorOf(context.colorScheme);
     final chrome = context.colorScheme.chromeSurface;
     void onSelected(int index) {
-      _handleToPage(ref, navigationItems[index].label);
+      _handleToPage<NavigationSidebar>(ref, navigationItems[index].label);
     }
 
     final hasSidebar = viewMode != ViewMode.mobile;

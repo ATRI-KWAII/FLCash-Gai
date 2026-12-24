@@ -5,6 +5,10 @@ import 'package:prism_ui/icons/glyph.dart';
 import 'package:prism_ui/icons/glyphs.dart';
 
 abstract final class AppGlyphs {
+  static const mountain = Glyph([
+    GlyphPath('M2 19 9 5h4L6 19zm8 0 7-14h4l-7 14zm8 0 2-4 2 4z', solid: true),
+  ]);
+
   static const dashboard = Glyph([
     GlyphBox(3.5, 3.5, 10.5, 11.5, 2),
     GlyphBox(13.5, 3.5, 20.5, 9.5, 2),

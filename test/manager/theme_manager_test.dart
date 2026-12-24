@@ -1,12 +1,45 @@
 import 'package:fl_clash/manager/theme_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/ui/fonts.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 void main() {
+  testWidgets('desktop page titles respect the chosen font', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    late TextStyle title;
+    late TextStyle body;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (_, ref, _) => Theme(
+            data: watchAppTheme(ref, Brightness.light),
+            child: Builder(
+              builder: (context) {
+                body = AppTextStyle.body.of(context);
+                title = AppTextStyle.pageTitle.of(context).asPageTitle(context);
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(title.fontFamily, 'Georgia');
+    expect(body.fontFamily, 'Segoe UI');
+    container
+        .read(themeSettingProvider.notifier)
+        .update((value) => value.copyWith(fontFamily: 'Example'));
+    await tester.pump();
+    expect(title.fontFamily, 'Example');
+    expect(body.fontFamily, 'Example');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('a theme setting the theme does not read keeps the same theme', (
     tester,
   ) async {

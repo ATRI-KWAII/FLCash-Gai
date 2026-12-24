@@ -120,6 +120,8 @@ double overlayTopOffset(Ref ref) {
     version: version,
     isMobileView: isMobileView,
   );
-  // The window controls over a page sit within its app bar.
+  if (system.isDesktop && !isMobileView) {
+    return desktopNavigationHeight + bannerBarClearance;
+  }
   return (showsHeader ? kHeaderHeight : 0) + bannerBarClearance;
 }

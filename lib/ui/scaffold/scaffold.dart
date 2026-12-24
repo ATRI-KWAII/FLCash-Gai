@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
+import 'package:fl_clash/ui/fonts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -779,7 +780,7 @@ class ScaffoldState extends State<Scaffold>
           centerTitle: isCompact,
           titleTextStyle: compactTitle
               ? AppTextStyle.headline.of(context)
-              : AppTextStyle.pageTitle.of(context),
+              : AppTextStyle.pageTitle.of(context).asPageTitle(context),
           leading: hidesBar
               ? null
               : underField(searchLeading, _leadingUnderSearch),

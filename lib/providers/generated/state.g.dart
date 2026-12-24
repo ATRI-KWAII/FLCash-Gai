@@ -768,7 +768,7 @@ final class GenColorSchemeProvider
   }
 }
 
-String _$genColorSchemeHash() => r'c6838e224d41780617f7338c5e56173a7620cd87';
+String _$genColorSchemeHash() => r'3ad7a3768abcf6fd87e6b12c1035810ebfd86dda';
 
 final class GenColorSchemeFamily extends $Family
     with
@@ -3292,7 +3292,7 @@ final class OverlayTopOffsetProvider
   }
 }
 
-String _$overlayTopOffsetHash() => r'65469afec2a8ea45bddf916c8e61c7d6cbfc3c85';
+String _$overlayTopOffsetHash() => r'07db2e45be6b653c1c10fc261bc0b679d0b7364c';
 
 @ProviderFor(profilesState)
 final profilesStateProvider = ProfilesStateProvider._();

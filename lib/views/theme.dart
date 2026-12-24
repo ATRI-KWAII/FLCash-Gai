@@ -143,7 +143,7 @@ class _PrimaryColorItem extends ConsumerWidget {
     if (res != true || !context.mounted) {
       return;
     }
-    ref.read(themeSettingProvider.notifier).update((state) {
+    _update(ref, (state) {
       final primaryColors = List<int>.from(state.primaryColors)..remove(color);
       var primaryColor = state.primaryColor;
       if (primaryColor == color) {
@@ -178,7 +178,10 @@ class _PrimaryColorItem extends ConsumerWidget {
   }
 
   void _handleAdd(BuildContext context, WidgetRef ref) {
-    final primaryColor = ref.read(themeSettingProvider).primaryColor;
+    final primaryColor = ref
+        .read(themeSettingProvider)
+        .displayPalette
+        .primaryColor;
     _showColorSheet(
       context,
       primaryColor != null
@@ -222,27 +225,31 @@ class _PrimaryColorItem extends ConsumerWidget {
   }
 
   void _update(WidgetRef ref, ThemeProps Function(ThemeProps state) update) {
-    ref.read(themeSettingProvider.notifier).update(update);
+    ref
+        .read(themeSettingProvider.notifier)
+        .update((state) => update(state.displayPalette));
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    final defaults = defaultThemeProps.displayPalette;
     final themeColors = ref.watch(
-      themeSettingProvider.select(
-        (state) => ThemeColorsSelectorState(
-          primaryColor: state.primaryColor,
-          primaryColors: state.primaryColors,
-          colorStyle: state.colorStyle,
+      themeSettingProvider.select((state) {
+        final palette = state.displayPalette;
+        return ThemeColorsSelectorState(
+          primaryColor: palette.primaryColor,
+          primaryColors: palette.primaryColors,
+          colorStyle: palette.colorStyle,
           isDefault:
-              state.primaryColor == defaultPrimaryColor &&
+              palette.primaryColor == defaults.primaryColor &&
               intListEquality.equals(
-                state.primaryColors,
-                defaultPrimaryColors,
+                palette.primaryColors,
+                defaults.primaryColors,
               ) &&
-              state.colorStyle == ColorStyle.vivid,
-        ),
-      ),
+              palette.colorStyle == defaults.colorStyle,
+        );
+      }),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,6 +273,14 @@ class _PrimaryColorItem extends ConsumerWidget {
               _ColorSwatches(
                 colors: [null, ...themeColors.primaryColors],
                 selected: themeColors.primaryColor,
+                fixedColor:
+                    isDesktopPlatform &&
+                        intListEquality.equals(
+                          themeColors.primaryColors,
+                          defaults.primaryColors,
+                        )
+                    ? defaults.primaryColor
+                    : null,
                 onSelect: (color) => _update(
                   ref,
                   (state) => state.copyWith(primaryColor: color),
@@ -297,6 +312,7 @@ class _PrimaryColorItem extends ConsumerWidget {
 class _ColorSwatches extends ConsumerWidget {
   const _ColorSwatches({
     required this.colors,
+    required this.fixedColor,
     required this.selected,
     required this.onSelect,
     required this.onEdit,
@@ -310,6 +326,7 @@ class _ColorSwatches extends ConsumerWidget {
   static const double _inset = 16 - (_ColorSwatch.size - _ColorSwatch.dot) / 2;
 
   final List<int?> colors;
+  final int? fixedColor;
   final int? selected;
   final ValueChanged<int?> onSelect;
   final ValueChanged<int> onEdit;
@@ -356,7 +373,7 @@ class _ColorSwatches extends ConsumerWidget {
                         ? appLocalizations.followSystem
                         : Color(color).hex,
                     onPressed: () => onSelect(color),
-                    menuItems: color == null
+                    menuItems: color == null || color == fixedColor
                         ? null
                         : [
                             PopupMenuItem(

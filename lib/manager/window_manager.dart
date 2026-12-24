@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/manager/app_manager.dart';
 import 'package:fl_clash/models/config.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -224,7 +225,7 @@ class WindowHeaderContainer extends StatelessWidget {
           return child!;
         }
         return WindowHeaderLayout(
-          height: kHeaderHeight,
+          height: isMobileView ? kHeaderHeight : 0,
           header: const WindowHeader(),
           child: child!,
         );
@@ -356,15 +357,7 @@ class WindowCaptionController extends ValueNotifier<WindowCaptionState>
     _set(value.copyWith(isFullScreen: false));
   }
 
-  Future<void> toggleMaximized() async {
-    if (await desktopWindow.isFullScreen()) {
-      await desktopWindow.setFullScreen(false);
-    } else if (await desktopWindow.isMaximized()) {
-      await desktopWindow.unmaximize();
-    } else {
-      await desktopWindow.maximize();
-    }
-  }
+  Future<void> toggleMaximized() => _toggleMaximized();
 
   Future<void> togglePin() async {
     final isPinned = await desktopWindow.isAlwaysOnTop();
@@ -377,6 +370,36 @@ class WindowCaptionController extends ValueNotifier<WindowCaptionState>
     _disposed = true;
     desktopWindow.removeListener(this);
     super.dispose();
+  }
+}
+
+Future<void> _toggleMaximized() async {
+  if (await desktopWindow.isFullScreen()) {
+    await desktopWindow.setFullScreen(false);
+  } else if (await desktopWindow.isMaximized()) {
+    await desktopWindow.unmaximize();
+  } else {
+    await desktopWindow.maximize();
+  }
+}
+
+double get _captionWidth => desktopCaptionWidth(isMacOS: system.isMacOS);
+
+class DesktopWindowBar extends ConsumerWidget {
+  const DesktopWindowBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return WindowHeaderBar(
+      height: desktopNavigationHeight,
+      backdropOpacity: ref.watch(windowBlurProvider),
+      onDragStart: desktopWindow.startDragging,
+      onDoubleTap: _toggleMaximized,
+      navigation: Padding(
+        padding: EdgeInsets.only(right: _captionWidth),
+        child: const DesktopNavigationBar(),
+      ),
+    );
   }
 }
 
@@ -398,26 +421,56 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final backdropOpacity = ref.watch(isMobileViewProvider)
+    final actions = system.isMacOS
         ? null
-        : ref.watch(windowBlurProvider);
+        : WindowHeaderActions(
+            state: caption,
+            onPin: caption.togglePin,
+            onMinimize: desktopWindow.minimize,
+            onMaximize: caption.toggleMaximized,
+            onClose: () {
+              ref.read(systemActionProvider.notifier).handleClose();
+            },
+          );
+    if (!ref.watch(isMobileViewProvider) && actions != null) {
+      return SizedBox(
+        height: desktopNavigationHeight,
+        child: Stack(
+          children: [
+            // Keep the brand draggable above the root navigator's modal barrier.
+            Positioned.fill(
+              right: _captionWidth,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) => desktopWindow.startDragging(),
+                  onDoubleTap: caption.toggleMaximized,
+                  child: SizedBox(
+                    width: desktopBrandWidth(MediaQuery.sizeOf(context).width),
+                    height: desktopNavigationHeight,
+                  ),
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: SizedBox(
+                width: _captionWidth,
+                height: kHeaderHeight,
+                child: _CaptionTheme(height: kHeaderHeight, child: actions),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return WindowHeaderBar(
       height: kHeaderHeight,
-      backdropOpacity: backdropOpacity,
       onDragStart: desktopWindow.startDragging,
       onDoubleTap: caption.toggleMaximized,
       title: system.isMacOS ? const Text(appName) : null,
-      actions: system.isMacOS
-          ? null
-          : WindowHeaderActions(
-              state: caption,
-              onPin: caption.togglePin,
-              onMinimize: desktopWindow.minimize,
-              onMaximize: caption.toggleMaximized,
-              onClose: () {
-                ref.read(systemActionProvider.notifier).handleClose();
-              },
-            ),
+      actions: actions,
     );
   }
 }
@@ -429,6 +482,7 @@ class WindowHeaderBar extends StatelessWidget {
     required this.onDragStart,
     required this.onDoubleTap,
     this.backdropOpacity,
+    this.navigation,
     this.title,
     this.actions,
   });
@@ -437,6 +491,7 @@ class WindowHeaderBar extends StatelessWidget {
   final VoidCallback onDragStart;
   final VoidCallback onDoubleTap;
   final double? backdropOpacity;
+  final Widget? navigation;
   final Widget? title;
   final Widget? actions;
 
@@ -444,6 +499,9 @@ class WindowHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final backdropOpacity = this.backdropOpacity;
+    final fill = navigation == null
+        ? colorScheme.chromeSurface
+        : colorScheme.desktopNavigationSurface;
     return Surface(
       color: backdropOpacity != null ? Colors.transparent : colorScheme.surface,
       shape: Border(bottom: Divider.createBorderSide(context)),
@@ -460,13 +518,12 @@ class WindowHeaderBar extends StatelessWidget {
                 onDoubleTap: onDoubleTap,
                 child: ColoredBox(
                   color: backdropOpacity != null
-                      ? colorScheme.chromeSurface.withValues(
-                          alpha: backdropOpacity,
-                        )
-                      : colorScheme.chromeSurface,
+                      ? fill.withValues(alpha: backdropOpacity)
+                      : fill,
                 ),
               ),
             ),
+            if (navigation != null) Positioned.fill(child: navigation!),
             if (title != null)
               Positioned.fill(
                 child: IgnorePointer(child: Center(child: title)),
@@ -476,35 +533,44 @@ class WindowHeaderBar extends StatelessWidget {
                 top: 0,
                 bottom: 0,
                 right: 0,
-                child: ButtonTheme(
-                  // Caption buttons answer a pointer as the system's do.
-                  data: ButtonThemeData(
-                    icon: ButtonStyle(
-                      tapTargetSize: TapTargetSize.shrinkWrap,
-                      minimumSize: getCaptionButtonSize(height),
-                      maximumSize: getCaptionButtonSize(height),
-                      padding: EdgeInsets.zero,
-                      shape: AppShape.none,
-                      foregroundColor: WidgetStatePropertyAll(
-                        colorScheme.onSurface,
-                      ),
-                      overlayColor: WidgetStateProperty.fromMap({
-                        WidgetState.pressed:
-                            colorScheme.onSurfaceVariant.opacity10,
-                        WidgetState.hovered: colorScheme.onSurfaceVariant
-                            .withValues(alpha: 0.08),
-                        WidgetState.focused:
-                            colorScheme.onSurfaceVariant.opacity10,
-                      }),
-                      pressLook: PressLook.none,
-                    ),
-                  ),
-                  child: actions!,
-                ),
+                child: _CaptionTheme(height: height, child: actions!),
               ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CaptionTheme extends StatelessWidget {
+  const _CaptionTheme({required this.height, required this.child});
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    return ButtonTheme(
+      // Caption buttons answer a pointer as the system's do.
+      data: ButtonThemeData(
+        icon: ButtonStyle(
+          tapTargetSize: TapTargetSize.shrinkWrap,
+          minimumSize: getCaptionButtonSize(height),
+          maximumSize: getCaptionButtonSize(height),
+          padding: EdgeInsets.zero,
+          shape: AppShape.none,
+          foregroundColor: WidgetStatePropertyAll(colorScheme.onSurface),
+          overlayColor: WidgetStateProperty.fromMap({
+            WidgetState.pressed: colorScheme.onSurfaceVariant.opacity10,
+            WidgetState.hovered: colorScheme.onSurfaceVariant.withValues(
+              alpha: 0.08,
+            ),
+            WidgetState.focused: colorScheme.onSurfaceVariant.opacity10,
+          }),
+          pressLook: PressLook.none,
+        ),
+      ),
+      child: child,
     );
   }
 }

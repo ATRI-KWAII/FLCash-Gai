@@ -35,6 +35,32 @@ class DynamicColor extends _$DynamicColor {
   }
 }
 
+const _terracotta = 0xFFAE472D;
+const _paper = Color(0xFFF8F7F2);
+
+extension DesktopNavigationColors on ColorScheme {
+  Color get desktopNavigationSurface =>
+      surface == _paper ? _paper : chromeSurface;
+}
+
+extension DesktopTheme on ThemeProps {
+  // Existing installs store the stock blue explicitly. Keep it selectable
+  // alongside terracotta without rewriting the saved palette on startup.
+  ThemeProps get displayPalette {
+    if (!isDesktopPlatform ||
+        colorStyle != ColorStyle.vivid ||
+        !intListEquality.equals(primaryColors, defaultPrimaryColors)) {
+      return this;
+    }
+    return copyWith(
+      primaryColor: primaryColor == defaultPrimaryColor
+          ? _terracotta
+          : primaryColor,
+      primaryColors: const [_terracotta, ...defaultPrimaryColors],
+    );
+  }
+}
+
 @riverpod
 ColorScheme genColorScheme(
   Ref ref,
@@ -46,7 +72,7 @@ ColorScheme genColorScheme(
   final themeSetting = ref.watch(
     themeSettingProvider.select(
       (state) => (
-        primaryColor: state.primaryColor,
+        primaryColor: state.displayPalette.primaryColor,
         colorStyle: state.colorStyle,
         pureBlack: state.pureBlack,
       ),
@@ -60,11 +86,30 @@ ColorScheme genColorScheme(
   } else {
     seedColor = color ?? Color(themeSetting.primaryColor!);
   }
-  return _cachedColorScheme(
+  final scheme = _cachedColorScheme(
     seedColor,
     brightness,
     themeSetting.colorStyle,
     pureBlack ?? themeSetting.pureBlack,
+  );
+  if (!isDesktopPlatform ||
+      brightness != Brightness.light ||
+      themeSetting.colorStyle != ColorStyle.vivid ||
+      seedColor != const Color(_terracotta) ||
+      (color == null && (ignoreConfig || themeSetting.primaryColor == null))) {
+    return scheme;
+  }
+  return scheme.copyWith(
+    surface: _paper,
+    surfaceContainer: _paper,
+    surfaceBright: const Color(0xFFFFFEFA),
+    surfaceContainerLow: const Color(0xFFFAF9F5),
+    surfaceContainerHigh: const Color(0xFFF0EFE8),
+    surfaceContainerHighest: const Color(0xFFE9E7DE),
+    onSurface: const Color(0xFF242420),
+    onSurfaceVariant: const Color(0xFF68675E),
+    outlineVariant: const Color(0xFFD6D4CA),
+    secondary: const Color(0xFF32664C),
   );
 }
 

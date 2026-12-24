@@ -59,6 +59,11 @@ void main() {
     await AppLocalizations.load(const Locale('en'));
   });
 
+  test('only custom desktop captions reserve the right edge', () {
+    expect(desktopCaptionWidth(isMacOS: true), 0);
+    expect(desktopCaptionWidth(isMacOS: false), 170);
+  });
+
   group('showsWindowHeader', () {
     test('Windows always draws its own header, at every width and build', () {
       for (final version in [10, 11]) {
@@ -748,17 +753,14 @@ void main() {
       );
     });
 
-    testWidgets('a wide window follows the same rule as the offset', (
+    testWidgets('a wide window overlays caption controls on the page', (
       tester,
     ) async {
       await pumpContainer(tester, version: 15, viewSize: const Size(1200, 800));
 
       final shows = _hostShowsHeader(version: 15, isMobileView: false);
       expect(find.byType(WindowHeader), shows ? findsOneWidget : findsNothing);
-      expect(
-        tester.getTopLeft(find.byKey(_contentKey)).dy,
-        shows ? kHeaderHeight : 0,
-      );
+      expect(tester.getTopLeft(find.byKey(_contentKey)).dy, 0);
     });
 
     testWidgets('the overlay offset clears the header and the app bar', (
@@ -769,9 +771,14 @@ void main() {
 
         final isMobileView = viewSize.width <= maxMobileWidth;
         final shows = _hostShowsHeader(version: 15, isMobileView: isMobileView);
+        final height = !isMobileView && system.isDesktop
+            ? desktopNavigationHeight
+            : shows
+            ? kHeaderHeight
+            : 0;
         expect(
           container.read(overlayTopOffsetProvider),
-          (shows ? kHeaderHeight : 0) + bannerBarClearance,
+          height + bannerBarClearance,
           reason: 'view size $viewSize',
         );
       }

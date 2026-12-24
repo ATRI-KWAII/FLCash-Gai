@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/app_manager.dart';
+import 'package:fl_clash/manager/window_manager.dart';
 import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -24,7 +25,7 @@ class HomePage extends ConsumerWidget {
       return ColoredBox(color: SurfaceLevel.page.colorOf(context.colorScheme));
     }
     return HomeBackScopeContainer(
-      child: AppSidebarContainer(
+      child: _HomeNavigation(
         child: _HomeShell(
           child: Consumer(
             builder: (_, ref, _) {
@@ -50,6 +51,42 @@ class HomePage extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _HomeNavigation extends ConsumerWidget {
+  const _HomeNavigation({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!system.isDesktop) {
+      return AppSidebarContainer(child: child);
+    }
+    final mobile = ref.watch(isMobileViewProvider);
+    return Column(
+      children: [
+        if (!mobile) const DesktopWindowBar(),
+        Expanded(child: child),
+      ],
+    );
+  }
+}
+
+// An empty nested page otherwise keeps requesting focus on its own scope.
+class _DesktopPageTraversal extends PageTraversalPolicy {
+  FocusNode _start(FocusNode node) {
+    if (node is FocusScopeNode && node.traversalDescendants.isEmpty) {
+      return node.enclosingScope ?? node;
+    }
+    return node;
+  }
+
+  @override
+  bool next(FocusNode currentNode) => super.next(_start(currentNode));
+
+  @override
+  bool previous(FocusNode currentNode) => super.previous(_start(currentNode));
 }
 
 class _HomeShell extends ConsumerWidget {
@@ -78,7 +115,9 @@ class _HomeShell extends ConsumerWidget {
               children: [
                 Positioned.fill(
                   child: FocusTraversalGroup(
-                    policy: PageTraversalPolicy(),
+                    policy: system.isDesktop && !isMobile
+                        ? _DesktopPageTraversal()
+                        : PageTraversalPolicy(),
                     child: BottomInsetScope(
                       inset: isMobile && floating
                           ? NavigationDock.insetOf(context)

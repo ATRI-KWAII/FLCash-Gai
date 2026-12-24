@@ -10,6 +10,7 @@ const _scale = 3;
 const _side = 24 * _scale;
 
 final _glyphs = {
+  'mountain': AppGlyphs.mountain,
   'dashboard': AppGlyphs.dashboard,
   'proxies': AppGlyphs.proxies,
   'profiles': AppGlyphs.profiles,
