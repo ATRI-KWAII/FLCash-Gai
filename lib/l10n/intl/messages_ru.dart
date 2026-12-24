@@ -603,6 +603,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Содержит кнопку запуска, удалить нельзя",
     ),
     "currentProfile": MessageLookupByLibrary.simpleMessage("Текущий профиль"),
+    "currentProxy": MessageLookupByLibrary.simpleMessage("Сейчас"),
     "custom": MessageLookupByLibrary.simpleMessage("Вручную"),
     "customColor": MessageLookupByLibrary.simpleMessage("Свой цвет"),
     "customImportDroppedSubRules": m8,
@@ -651,6 +652,10 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "delay": MessageLookupByLibrary.simpleMessage("Задержка"),
     "delayFailed": MessageLookupByLibrary.simpleMessage("Сбой"),
+    "delayQueued": MessageLookupByLibrary.simpleMessage(
+      "Ожидание теста задержки",
+    ),
+    "delayRunning": MessageLookupByLibrary.simpleMessage("Измерение задержки"),
     "delayTest": MessageLookupByLibrary.simpleMessage("Тест задержки"),
     "delayTestTimeout": MessageLookupByLibrary.simpleMessage(
       "Тайм-аут теста задержки",

@@ -20,6 +20,9 @@ const _groupMinWidth = 360.0;
 const _groupMaxColumns = 3;
 const _lastRowGrowth = _headerInset - proxyGridSpacing;
 
+bool _isDesktopProxyView(BuildContext context) =>
+    isDesktopPlatform && !context.isMobileView;
+
 class ProxiesListView extends ConsumerStatefulWidget {
   const ProxiesListView({super.key});
 
@@ -46,7 +49,6 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
   }
 
   void _handleChange(String groupName) {
-    _autoScrollToGroup(groupName);
     final tempUnfoldSet = Set<String>.from(ref.read(unfoldSetProvider));
     if (!tempUnfoldSet.remove(groupName)) {
       tempUnfoldSet.add(groupName);
@@ -54,12 +56,24 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
     ref
         .read(proxiesActionProvider.notifier)
         .updateCurrentUnfoldSet(tempUnfoldSet);
+    // The group's rows change the scroll extent after the fold state updates.
+    // Reposition on the next frame so expanding a group at the viewport foot
+    // leaves its first row reachable instead of pushing it below the fold.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _autoScrollToGroup(groupName, includeFirstRow: true);
+      }
+    });
   }
 
   GroupOffsets _getGroupOffsets() {
     final state = ref.read(proxiesListStateProvider);
     final offsets = <double>[];
-    final rowExtent = getRowExtent(state.proxyCardType);
+    final rowExtent = getProxyRowExtent(
+      context,
+      state.proxyCardType,
+      desktop: _isDesktopProxyView(context),
+    );
     final columnOffsets = List.filled(_groupColumns, 0.0);
     for (final (index, group) in state.groups.indexed) {
       final column = index % _groupColumns;
@@ -119,9 +133,22 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
     _controller.jumpTo(targetScrollOffset);
   }
 
-  void _autoScrollToGroup(String groupName) {
+  void _autoScrollToGroup(String groupName, {bool includeFirstRow = false}) {
     final pixels = _controller.position.pixels;
     final offset = _getGroupOffset(groupName);
+    final state = ref.read(proxiesListStateProvider);
+    final group = state.groups.getGroup(groupName);
+    final firstRow =
+        includeFirstRow &&
+            state.currentUnfoldSet.contains(groupName) &&
+            group != null &&
+            group.all.isNotEmpty
+        ? getProxyRowExtent(
+            context,
+            state.proxyCardType,
+            desktop: _isDesktopProxyView(context),
+          )
+        : 0.0;
     _scrollToMakeVisibleWithPadding(
       containerHeight: max(
         _controller.position.viewportDimension - context.contentTopPadding,
@@ -129,7 +156,7 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
       ),
       pixels: pixels,
       start: offset,
-      end: offset + listHeaderHeight,
+      end: offset + listHeaderHeight + firstRow,
     );
   }
 
@@ -147,7 +174,11 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
       proxies: proxies,
       selectedProxyName: ref.read(selectedProxyNameProvider(groupName)),
       columns: _columns,
-      rowExtent: getRowExtent(cardType),
+      rowExtent: getProxyRowExtent(
+        context,
+        cardType,
+        desktop: _isDesktopProxyView(context),
+      ),
     );
     if (rowOffset == null) {
       return;
@@ -187,7 +218,10 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
             builder: (_, maxWidth) {
               final gap = cardSpacingOf(context, viewMode);
               final width = max(maxWidth - _groupInset * 2, 0.0);
-              final groupColumns = viewMode == ViewMode.mobile
+              final desktop = _isDesktopProxyView(context);
+              final groupColumns = desktop
+                  ? 1
+                  : viewMode == ViewMode.mobile
                   ? 1
                   : ((width + gap) / (_groupMinWidth + gap)).floor().clamp(
                       1,
@@ -195,10 +229,13 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
                     );
               final groupWidth =
                   (width - gap * (groupColumns - 1)) / groupColumns;
-              final columns = getProxiesColumns(
-                max(groupWidth - _headerInset * 2, 0),
-                proxiesLayout,
-              );
+              final double available = max(
+                groupWidth - _headerInset * 2,
+                0,
+              ).toDouble();
+              final columns = desktop
+                  ? (available >= 500 ? 2 : 1)
+                  : getProxiesColumns(available, proxiesLayout);
               _columns = columns;
               _groupColumns = groupColumns;
               _gap = gap;
@@ -352,11 +389,13 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     final group = widget.group;
     final cardType = widget.cardType;
     final groupName = group.name;
+    final desktop = _isDesktopProxyView(context);
+    final itemHeight = getProxyItemHeight(context, cardType, desktop: desktop);
     final children = proxies
         .map<Widget>(
           (proxy) => Flexible(
             child: SizedBox(
-              height: getItemHeight(cardType),
+              height: itemHeight,
               child: ProxyCard(
                 testUrl: group.testUrl,
                 type: cardType,
@@ -364,6 +403,7 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
                 key: ValueKey('$groupName.${proxy.name}'),
                 proxy: proxy,
                 groupName: groupName,
+                desktop: desktop,
               ),
             ),
           ),
@@ -446,7 +486,11 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
     final unfolded = _controller.isCompleted;
     Widget? rows;
     if (!_controller.isDismissed && widget.group.all.isNotEmpty) {
-      final extent = getRowExtent(widget.cardType);
+      final extent = getProxyRowExtent(
+        context,
+        widget.cardType,
+        desktop: _isDesktopProxyView(context),
+      );
       final decoration = ShapeDecoration(
         color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
         shape: AppShape.vertical(
@@ -515,7 +559,14 @@ class _GroupSliverState extends ConsumerState<_GroupSliver>
         listHeaderHeight +
         (_controller.isDismissed
             ? 0.0
-            : _rowsExtent(rowCount, getRowExtent(widget.cardType)));
+            : _rowsExtent(
+                rowCount,
+                getProxyRowExtent(
+                  context,
+                  widget.cardType,
+                  desktop: _isDesktopProxyView(context),
+                ),
+              ));
     (double, double, double, Color)? headerState;
     Widget? header;
     return SliverLayoutBuilder(

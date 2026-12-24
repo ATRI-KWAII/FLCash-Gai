@@ -5,8 +5,11 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+part 'desktop_proxy_row.dart';
 
 void selectGroupProxy(
   WidgetRef ref, {
@@ -46,6 +49,7 @@ class ProxyCard extends ConsumerWidget {
   final GroupType groupType;
   final ProxyCardType type;
   final String? testUrl;
+  final bool desktop;
 
   const ProxyCard({
     super.key,
@@ -54,6 +58,7 @@ class ProxyCard extends ConsumerWidget {
     required this.proxy,
     required this.groupType,
     required this.type,
+    this.desktop = false,
   });
 
   Measure get measure => globalState.measure;
@@ -130,6 +135,46 @@ class ProxyCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final inUse = ref.watch(
+      selectedProxyNameProvider(groupName).select((name) => name == proxy.name),
+    );
+    final pinned =
+        groupType.isComputedSelected &&
+        ref.watch(
+          proxyNameProvider(groupName).select((name) => name == proxy.name),
+        );
+    final isCustomProfile = ref.watch(
+      currentProfileProvider.select(
+        (profile) => profile?.type == ProfileType.custom,
+      ),
+    );
+    void select() => _handleSelect(ref);
+    return ContextMenuRegion(
+      menuItems: _menuItems(
+        context,
+        ref,
+        inUse: inUse,
+        pinned: pinned,
+        addable: _isAddableToLocal(proxy, isCustomProfile: isCustomProfile),
+      ),
+      child: desktop
+          ? _DesktopProxyRow(
+              proxy: proxy,
+              testUrl: testUrl,
+              inUse: inUse,
+              pinned: pinned,
+              onPressed: select,
+            )
+          : _buildCard(context, inUse, pinned, select),
+    );
+  }
+
+  Widget _buildCard(
+    BuildContext context,
+    bool inUse,
+    bool pinned,
+    VoidCallback onPressed,
+  ) {
     final measure = globalState.measure;
     final isLoose = type == ProxyCardType.loose;
     final delayText = _DelayText(
@@ -172,60 +217,32 @@ class ProxyCard extends ConsumerWidget {
               ],
             ),
           );
-    return Consumer(
-      builder: (context, ref, _) {
-        final inUse = ref.watch(
-          selectedProxyNameProvider(
-            groupName,
-          ).select((name) => name == proxy.name),
-        );
-        final pinned =
-            groupType.isComputedSelected &&
-            ref.watch(
-              proxyNameProvider(groupName).select((name) => name == proxy.name),
-            );
-        final isCustomProfile = ref.watch(
-          currentProfileProvider.select(
-            (profile) => profile?.type == ProfileType.custom,
+    return Card(
+      radius: AppCorner.lg,
+      enterActionsOnRight: true,
+      key: key,
+      onPressed: onPressed,
+      isSelected: inUse,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Expanded(child: proxyNameText),
+              if (pinned)
+                SelectionBadge(glyph: Glyphs.pin, tonal: !inUse)
+              else if (inUse)
+                const SelectionBadge(),
+            ],
           ),
-        );
-        return ContextMenuRegion(
-          menuItems: _menuItems(
-            context,
-            ref,
-            inUse: inUse,
-            pinned: pinned,
-            addable: _isAddableToLocal(proxy, isCustomProfile: isCustomProfile),
-          ),
-          child: Card(
-            radius: AppCorner.lg,
-            enterActionsOnRight: true,
-            key: key,
-            onPressed: () => _handleSelect(ref),
-            isSelected: inUse,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Expanded(child: proxyNameText),
-                    if (pinned)
-                      SelectionBadge(glyph: Glyphs.pin, tonal: !inUse)
-                    else if (inUse)
-                      const SelectionBadge(),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                details,
-              ],
-            ),
-          ),
-        );
-      },
+          const SizedBox(height: 8),
+          details,
+        ],
+      ),
     );
   }
 }
@@ -259,12 +276,14 @@ class _DelayText extends ConsumerStatefulWidget {
   const _DelayText({
     required this.proxy,
     required this.testUrl,
-    required this.alignment,
+    this.alignment = AlignmentDirectional.centerEnd,
+    this.desktop = false,
   });
 
   final Proxy proxy;
   final String? testUrl;
-  final Alignment alignment;
+  final AlignmentGeometry alignment;
+  final bool desktop;
 
   @override
   ConsumerState<_DelayText> createState() => _DelayTextState();
@@ -342,68 +361,123 @@ class _DelayTextState extends ConsumerState<_DelayText> {
         testUrl: widget.testUrl,
       ),
     );
+    final desktop = widget.desktop;
+    final labels = context.appLocalizations;
+    final style = desktop ? AppTextStyle.footnote : AppTextStyle.caption2;
+    final size = measure.textHeight(style);
+    final result = switch (delay) {
+      _ when phase != null => null,
+      null => null,
+      > 0 => '$delay ms',
+      final int value => delayFailureText(value, labels),
+    };
+    final indicator = result == null
+        ? switch (phase) {
+            DelayTestPhase.running => ActivityIndicator(size: size),
+            DelayTestPhase.queued => GlyphIcon(
+              AppGlyphs.clock,
+              size: size,
+              color: desktop
+                  ? context.colorScheme.onSurfaceVariant
+                  : context.colorScheme.onSurfaceVariant.opacity38,
+            ),
+            null => GlyphIcon(AppGlyphs.bolt, size: size),
+          }
+        : Text(
+            result,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style
+                .of(context, emphasized: !desktop)
+                .toTabular
+                .copyWith(color: context.colorScheme.delayColor(delay)),
+          );
+    void activate() {
+      if (phase == null) _handleTestCurrentDelay();
+    }
+
+    final Widget content;
+    if (desktop) {
+      final status = switch (phase) {
+        DelayTestPhase.running => labels.delayRunning,
+        DelayTestPhase.queued => labels.delayQueued,
+        null => result ?? labels.servicePending,
+      };
+      content = Semantics(
+        container: true,
+        button: true,
+        enabled: phase == null,
+        label: labels.delayTest,
+        value: status,
+        onTap: phase == null ? activate : null,
+        excludeSemantics: true,
+        child: HoverTooltip(
+          message: phase == null ? labels.delayTest : status,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: activate,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 52, minHeight: 36),
+              child: Align(
+                widthFactor: 1,
+                heightFactor: 1,
+                alignment: widget.alignment,
+                child: _withFocusRing(context, indicator),
+              ),
+            ),
+          ),
+        ),
+      );
+    } else {
+      final button = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: activate,
+        child: indicator,
+      );
+      content = SizedBox(
+        height: size,
+        child: FadeBox(
+          alignment: widget.alignment,
+          child: result == null
+              ? KeyedSubtree(
+                  key: ValueKey('pending-${phase?.name ?? 'idle'}'),
+                  child: SizedBox.square(
+                    dimension: size,
+                    child: _withFocusRing(
+                      context,
+                      phase == null
+                          ? HoverTooltip(
+                              message: labels.delayTest,
+                              child: button,
+                            )
+                          : indicator,
+                    ),
+                  ),
+                )
+              : KeyedSubtree(
+                  key: ValueKey('result-$result'),
+                  child: _withFocusRing(context, button),
+                ),
+        ),
+      );
+    }
     return Actions(
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            _handleTestCurrentDelay();
+            activate();
             return null;
           },
         ),
-      },
-      child: Focus(
-        focusNode: _focusNode,
-        child: SizedBox(
-          height: measure.textHeight(AppTextStyle.caption2),
-          child: FadeBox(
-            alignment: widget.alignment,
-            child: phase != null || delay == null
-                ? SizedBox(
-                    height: measure.textHeight(AppTextStyle.caption2),
-                    width: measure.textHeight(AppTextStyle.caption2),
-                    child: _withFocusRing(context, switch (phase) {
-                      DelayTestPhase.running => ActivityIndicator(
-                        size: measure.textHeight(AppTextStyle.caption2),
-                      ),
-                      DelayTestPhase.queued => GlyphIcon(
-                        AppGlyphs.clock,
-                        size: measure.textHeight(AppTextStyle.caption2),
-                        color: context.colorScheme.onSurfaceVariant.opacity38,
-                      ),
-                      null => HoverTooltip(
-                        message: context.appLocalizations.delayTest,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _handleTestCurrentDelay,
-                          child: GlyphIcon(
-                            AppGlyphs.bolt,
-                            size: measure.textHeight(AppTextStyle.caption2),
-                          ),
-                        ),
-                      ),
-                    }),
-                  )
-                : GestureDetector(
-                    onTap: _handleTestCurrentDelay,
-                    child: _withFocusRing(
-                      context,
-                      Text(
-                        delay > 0
-                            ? '$delay ms'
-                            : delayFailureText(delay, context.appLocalizations),
-                        maxLines: 1,
-                        style: AppTextStyle.caption2
-                            .of(context, emphasized: true)
-                            .copyWith(
-                              overflow: TextOverflow.ellipsis,
-                              color: context.colorScheme.delayColor(delay),
-                            ),
-                      ),
-                    ),
-                  ),
+        if (desktop)
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              activate();
+              return null;
+            },
           ),
-        ),
-      ),
+      },
+      child: Focus(focusNode: _focusNode, child: content),
     );
   }
 }

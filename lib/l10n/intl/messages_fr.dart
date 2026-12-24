@@ -622,6 +622,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Contient le bouton de démarrage et ne peut pas être retiré",
     ),
     "currentProfile": MessageLookupByLibrary.simpleMessage("Profil actuel"),
+    "currentProxy": MessageLookupByLibrary.simpleMessage("En cours"),
     "custom": MessageLookupByLibrary.simpleMessage("Personnalisé"),
     "customColor": MessageLookupByLibrary.simpleMessage(
       "Couleur personnalisée",
@@ -672,6 +673,12 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "delay": MessageLookupByLibrary.simpleMessage("Délai"),
     "delayFailed": MessageLookupByLibrary.simpleMessage("Échec"),
+    "delayQueued": MessageLookupByLibrary.simpleMessage(
+      "Test de délai en attente",
+    ),
+    "delayRunning": MessageLookupByLibrary.simpleMessage(
+      "Test de délai en cours",
+    ),
     "delayTest": MessageLookupByLibrary.simpleMessage("Test de délai"),
     "delayTestTimeout": MessageLookupByLibrary.simpleMessage(
       "Délai d’expiration du test de latence",

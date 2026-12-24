@@ -622,6 +622,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Contiene el botón de inicio y no se puede quitar",
     ),
     "currentProfile": MessageLookupByLibrary.simpleMessage("Perfil actual"),
+    "currentProxy": MessageLookupByLibrary.simpleMessage("Actual"),
     "custom": MessageLookupByLibrary.simpleMessage("Personalizado"),
     "customColor": MessageLookupByLibrary.simpleMessage("Color personalizado"),
     "customImportDroppedSubRules": m8,
@@ -670,6 +671,12 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "delay": MessageLookupByLibrary.simpleMessage("Latencia"),
     "delayFailed": MessageLookupByLibrary.simpleMessage("Fallido"),
+    "delayQueued": MessageLookupByLibrary.simpleMessage(
+      "Prueba de latencia en cola",
+    ),
+    "delayRunning": MessageLookupByLibrary.simpleMessage(
+      "Midiendo la latencia",
+    ),
     "delayTest": MessageLookupByLibrary.simpleMessage("Prueba de latencia"),
     "delayTestTimeout": MessageLookupByLibrary.simpleMessage(
       "Tiempo de espera de la prueba de latencia",
