@@ -30,6 +30,25 @@ bool isBuiltinOutbound(String name) => _builtinOutbounds.contains(name);
 
 const _ipMask = '*****';
 
+String dashboardNodeLabel(WidgetRef ref, String name) {
+  if (!ref.watch(appSettingProvider.select((state) => state.hideIp))) {
+    return name;
+  }
+  final exitIp = ref.watch(
+    outboundIpProbeProvider.select(
+      (state) => state.entryOf(routedOutbound).value?.ip,
+    ),
+  );
+  final localIp = ref.watch(localIpProvider);
+  var label = name;
+  for (final address in [exitIp, localIp]) {
+    if (address != null && address.isNotEmpty) {
+      label = label.replaceAll(address, _ipMask);
+    }
+  }
+  return label;
+}
+
 const _decorationGrowth = 0.12;
 
 const _decorationTurn = 2 * math.pi / 12;

@@ -51,10 +51,7 @@ class _DesktopExit extends ConsumerWidget {
     final node = running && info != null
         ? ref.watch(outboundIpProbeProvider.select(_nodeOf))
         : null;
-    final hideIp =
-        node != null &&
-        ref.watch(appSettingProvider.select((state) => state.hideIp));
-    final nodeLabel = hideIp ? node.replaceAll(info!.ip, _ipMask) : node;
+    final nodeLabel = node == null ? null : dashboardNodeLabel(ref, node);
     return LayoutBuilder(
       builder: (context, constraints) {
         final artWidth = math.min(
@@ -218,8 +215,9 @@ class _DesktopExit extends ConsumerWidget {
           if (node != null) ...[
             Text('/', style: DashboardText.label(context)),
             Flexible(
-              child: TooltipText(
-                text: Text(
+              child: HoverTooltip(
+                message: node,
+                child: EmojiText(
                   node,
                   style: style,
                   maxLines: 1,
