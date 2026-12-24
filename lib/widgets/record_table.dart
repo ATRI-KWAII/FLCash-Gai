@@ -5,6 +5,8 @@ import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'record.dart';
+
 const _recordTableMinWidth = 720.0;
 const recordWideTableWidth = 1000.0;
 const _recordTableMargin = 8.0;
@@ -188,15 +190,22 @@ class _RecordTableFrameState<T> extends ConsumerState<RecordTableFrame<T>>
   String get tableId => widget.tableId;
 
   RecordTable<T>? _tableOf(BuildContext context, double width) {
-    if (width < _recordTableMinWidth) {
+    final lineHeight = MediaQuery.textScalerOf(
+      context,
+    ).scale(_recordCellLineHeight);
+    final scale =
+        desktopRecordsOf(context) && lineHeight > _recordCellLineHeight
+        ? lineHeight / _recordCellLineHeight
+        : 1.0;
+    final readableWidth = width / scale;
+    if (readableWidth < _recordTableMinWidth) {
       return null;
     }
-    final rowHeight =
-        MediaQuery.textScalerOf(context).scale(_recordCellLineHeight) +
-        _recordRowPadding * 2;
+    final rowHeight = lineHeight + _recordRowPadding * 2;
     // Rows are memoized on the table, so a refresh must get the same one.
     final inputs = (
       width,
+      scale,
       columnWidths,
       rowHeight,
       Localizations.localeOf(context),
@@ -206,7 +215,7 @@ class _RecordTableFrameState<T> extends ConsumerState<RecordTableFrame<T>>
     if (table != null && inputs == _tableInputs) {
       return table;
     }
-    final columns = widget.columnsOf(width);
+    final columns = widget.columnsOf(readableWidth);
     final layouts = [for (final column in columns) column.layout];
     _tableInputs = inputs;
     return _table = RecordTable._(
@@ -215,7 +224,13 @@ class _RecordTableFrameState<T> extends ConsumerState<RecordTableFrame<T>>
       widths: tableColumnWidths(
         layouts,
         width - _recordTableMargin * 2,
-        columnWidths,
+        scale == 1
+            ? columnWidths
+            : {
+                for (final column in layouts)
+                  if (column.width case final size?) column.id: size * scale,
+                ...columnWidths,
+              },
       ),
       rowHeight: rowHeight,
     );
@@ -298,6 +313,7 @@ class _RecordTableHeader<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final desktop = desktopRecordsOf(context);
     final height =
         MediaQuery.textScalerOf(context).scale(_recordHeaderLineHeight) +
         _recordRowPadding * 2;
@@ -306,12 +322,15 @@ class _RecordTableHeader<T> extends StatelessWidget {
       color: colorScheme.onSurfaceVariant,
       height: _recordHeaderLineHeight / labelStyle.fontSize!,
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _recordTableMargin),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: _recordTableMargin),
+      decoration: desktop ? recordSeparator(context) : null,
       child: Surface(
-        color: context.raisedSurfaceLevel.colorOf(colorScheme),
-        shape: AppShape.all(AppCorner.fit(height)),
-        clipBehavior: Clip.antiAlias,
+        color: desktop
+            ? Colors.transparent
+            : context.raisedSurfaceLevel.colorOf(colorScheme),
+        shape: desktop ? null : AppShape.all(AppCorner.fit(height)),
+        clipBehavior: desktop ? Clip.none : Clip.antiAlias,
         child: TableColumnResizer(
           columns: table.layouts,
           widths: table.widths,
@@ -344,15 +363,20 @@ class _RecordTableHeader<T> extends StatelessWidget {
 }
 
 /// The width a fixed column takes to show [label] whole in its header.
-double recordHeaderWidth(BuildContext context, String label) =>
-    MeasureScope.of(context)
-        .computeTextSize(
-          Text(
-            label,
-            style: AppTextStyle.caption1.of(context, emphasized: true),
-          ),
-        )
-        .width
+double recordHeaderWidth(
+  BuildContext context,
+  String label, {
+  double textScale = 1,
+}) =>
+    (MeasureScope.of(context)
+                .computeTextSize(
+                  Text(
+                    label,
+                    style: AppTextStyle.caption1.of(context, emphasized: true),
+                  ),
+                )
+                .width /
+            textScale)
         .ceilToDouble() +
     _recordCellInset * 2;
 
@@ -439,11 +463,14 @@ class RecordTableRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final style = AppTextStyle.subheadline.of(context);
-    final shape = AppShape.all(AppCorner.fit(table.rowHeight));
-    final level = striped ? context.raisedSurfaceLevel : context.surfaceLevel;
+    final desktop = desktopRecordsOf(context);
+    final raised = !desktop && striped;
+    final level = raised ? context.raisedSurfaceLevel : context.surfaceLevel;
     final row = PressSurface(
-      fill: striped ? level.colorOf(colorScheme) : Colors.transparent,
-      shape: shape,
+      fill: raised ? level.colorOf(colorScheme) : Colors.transparent,
+      shape: desktop
+          ? AppShape.sm
+          : AppShape.all(AppCorner.fit(table.rowHeight)),
       childFills: true,
       onPressed: onTap,
       child: DefaultTextStyle(
@@ -463,8 +490,9 @@ class RecordTableRow extends StatelessWidget {
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _recordTableMargin),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: _recordTableMargin),
+      decoration: desktop ? recordSeparator(context) : null,
       child: SurfaceScope(level: level, child: row),
     );
   }

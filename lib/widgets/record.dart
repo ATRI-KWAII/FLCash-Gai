@@ -35,6 +35,14 @@ const recordListGap = 8.0;
 
 const recordListEstimatedExtent = 100.0;
 
+bool desktopRecordsOf(BuildContext context) =>
+    isDesktopPlatform &&
+    !ViewScope.isMobileOf(context) &&
+    !ScaffoldSurface.of(context).isModal;
+
+BoxDecoration recordSeparator(BuildContext context) =>
+    BoxDecoration(border: Border(bottom: Divider.createBorderSide(context)));
+
 class RecordListItem extends StatelessWidget {
   final Widget header;
   final Widget body;
@@ -49,17 +57,21 @@ class RecordListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final level = context.raisedSurfaceLevel;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+    final desktop = desktopRecordsOf(context);
+    final level = desktop ? context.surfaceLevel : context.raisedSurfaceLevel;
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: desktop ? 8 : 16),
+      decoration: desktop ? recordSeparator(context) : null,
       child: PressSurface(
-        fill: level.colorOf(context.colorScheme),
-        shape: AppShape.xl,
+        fill: desktop ? Colors.transparent : level.colorOf(context.colorScheme),
+        shape: desktop ? AppShape.sm : AppShape.xl,
         onPressed: onTap,
         child: SurfaceScope(
           level: level,
           child: ListRow(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            padding: desktop
+                ? const EdgeInsets.fromLTRB(8, 10, 8, 12)
+                : const EdgeInsets.fromLTRB(16, 10, 16, 12),
             minVerticalPadding: 0,
             minHeight: 0,
             horizontalTitleGap: 12,

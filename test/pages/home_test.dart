@@ -76,8 +76,9 @@ void main() {
     addTearDown(() => navigationPort = null);
   });
 
-  Future<ProviderContainer> pumpDashboard(
+  Future<ProviderContainer> pumpHome(
     WidgetTester tester, {
+    PageLabel page = PageLabel.dashboard,
     Size size = const Size(1240, 800),
     double scale = 1,
     Brightness brightness = Brightness.light,
@@ -99,6 +100,7 @@ void main() {
     addTearDown(container.dispose);
     globalState.container = container;
     container.read(viewSizeProvider.notifier).value = size;
+    container.read(currentPageLabelProvider.notifier).toPage(page);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -132,7 +134,7 @@ void main() {
   testWidgets('desktop mode and takeover controls apply each action once', (
     tester,
   ) async {
-    final container = await pumpDashboard(tester);
+    final container = await pumpHome(tester);
     final recorder =
         container.read(setupActionProvider.notifier) as _DashboardActions;
     final proxyChanges = <bool>[];
@@ -180,7 +182,7 @@ void main() {
   testWidgets('desktop rates and independent trends keep controls in place', (
     tester,
   ) async {
-    final container = await pumpDashboard(tester);
+    final container = await pumpHome(tester);
     final samples = container.read(trafficsProvider.notifier);
     final bounds = tester.getRect(find.byType(DesktopControls));
     expect(reading('No data'), findsNWidgets(2));
@@ -215,7 +217,7 @@ void main() {
   testWidgets('narrow dark desktop fits large text and extreme rates', (
     tester,
   ) async {
-    final container = await pumpDashboard(
+    final container = await pumpHome(
       tester,
       size: const Size(1000, 1000),
       scale: 1.5,
@@ -742,7 +744,7 @@ void main() {
       double scale = 1,
     }) async {
       const profile = Profile(id: 1, autoUpdateDuration: Duration.zero);
-      final container = await pumpDashboard(
+      final container = await pumpHome(
         tester,
         locale: locale,
         scale: scale,
@@ -994,6 +996,123 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'narrow desktop keeps profile and request menus usable in large text',
+    (tester) async {
+      const scale = 1.4;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final profile = Profile(
+        id: 1,
+        type: ProfileType.url,
+        label: 'Резервная конфигурация с очень длинным названием',
+        url: 'https://profile.test/',
+        subscriptionInfo: const SubscriptionInfo(
+          download: 42 << 30,
+          total: 100 << 30,
+        ),
+        lastUpdateDate: DateTime.utc(2025),
+        autoUpdateDuration: Duration.zero,
+      );
+      final container = await pumpHome(
+        tester,
+        page: PageLabel.profiles,
+        size: const Size(760, 800),
+        scale: scale,
+        locale: const Locale('ru'),
+        brightness: Brightness.dark,
+        profiles: [profile],
+        overrides: [
+          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+        ],
+      );
+      final labels = AppLocalizations.of(tester.element(find.byType(HomePage)));
+      _expectSelected(tester, labels.profiles);
+      expect(find.text(profile.label).hitTestable(), findsOneWidget);
+      expect(find.textContaining('/ 100GB').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip(labels.addProfile));
+      await tester.pumpAndSettle();
+      expect(find.text(labels.customProfile).hitTestable(), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text(labels.customProfile), findsNothing);
+
+      container
+          .read(appSettingProvider.notifier)
+          .update((s) => s.copyWith(requestFeed: RequestFeed.recent));
+      container
+          .read(requestsProvider.notifier)
+          .addRequest(
+            TrackerInfo(
+              id: '1',
+              start: DateTime.utc(2026),
+              metadata: const Metadata(host: 'request.test', network: 'tcp'),
+              chains: const ['DIRECT'],
+              rule: 'MATCH',
+              rulePayload: '',
+            ),
+          );
+      await tester.ensureVisible(_destination(labels.requests));
+      await tester.pumpAndSettle();
+      await tester.tap(_destination(labels.requests));
+      await tester.pumpAndSettle();
+      _expectSelected(tester, labels.requests);
+      expect(find.textContaining('request.test').hitTestable(), findsWidgets);
+      await tester.tap(find.text(labels.recentRequests));
+      await tester.pumpAndSettle();
+      expect(find.text(labels.running).hitTestable(), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets('desktop keeps the DNS page and its return path as logs change', (
+    tester,
+  ) async {
+    final container = await pumpHome(tester, page: PageLabel.tools);
+    container
+        .read(dnsQueriesProvider.notifier)
+        .addQuery(
+          DnsQuery(domain: 'lookup.test', type: 'A', time: DateTime.utc(2026)),
+        );
+    container
+        .read(logsProvider.notifier)
+        .add(
+          const Log(
+            logLevel: LogLevel.warning,
+            payload: 'Sample warning',
+            dateTime: '2026-01-01 12:00:00',
+          ),
+        );
+    final settings = container.read(appSettingProvider.notifier);
+    expect(_destination('Logs'), findsNothing);
+    await tester.tap(find.text('DNS queries'));
+    await tester.pumpAndSettle();
+    settings.update((s) => s.copyWith(openLogs: true));
+    await tester.pumpAndSettle();
+    _expectSelected(tester, 'Tools');
+    expect(find.text('lookup.test').hitTestable(), findsOneWidget);
+
+    await tester.tap(_destination('Logs'));
+    await tester.pumpAndSettle();
+    _expectSelected(tester, 'Logs');
+    expect(
+      find.widgetWithText(RecordLabel, 'warning').hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Sample warning', findRichText: true), findsOneWidget);
+
+    await tester.tap(_destination('Tools'));
+    await tester.pumpAndSettle();
+    settings.update((s) => s.copyWith(openLogs: false));
+    await tester.pumpAndSettle();
+    expect(_destination('Logs'), findsNothing);
+    _expectSelected(tester, 'Tools');
+    expect(find.text('lookup.test').hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resources').hitTestable(), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'desktop navigation keeps the tools route when logs are enabled',

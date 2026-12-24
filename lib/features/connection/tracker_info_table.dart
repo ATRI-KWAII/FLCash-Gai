@@ -8,8 +8,6 @@ import 'package:flutter/widgets.dart';
 
 import 'tracker_info_item.dart';
 
-const _fullLiveTableWidth = 1200.0;
-
 List<RecordColumn<TrackerInfo>> trackerInfoColumns(
   BuildContext context, {
   required double width,
@@ -17,9 +15,14 @@ List<RecordColumn<TrackerInfo>> trackerInfoColumns(
 }) {
   final appLocalizations = context.appLocalizations;
   final wide = width >= recordWideTableWidth;
+  final fullLiveWidth = desktopRecordsOf(context) ? 1152.0 : 1200.0;
+  final textScale = desktopRecordsOf(context)
+      ? MediaQuery.textScalerOf(context).scale(1)
+      : 1.0;
   // A live table spends its first extra width on the totals.
-  final detailed = wide && (!isLive || width >= _fullLiveTableWidth);
-  double totalWidth(String label) => max(88, recordHeaderWidth(context, label));
+  final detailed = wide && (!isLive || width >= fullLiveWidth);
+  double totalWidth(String label) =>
+      max(88, recordHeaderWidth(context, label, textScale: textScale));
   return [
     if (!isLive)
       RecordColumn(
@@ -44,7 +47,14 @@ List<RecordColumn<TrackerInfo>> trackerInfoColumns(
         TableColumn(
           'protocol',
           appLocalizations.protocol,
-          width: max(56, recordHeaderWidth(context, appLocalizations.protocol)),
+          width: max(
+            56,
+            recordHeaderWidth(
+              context,
+              appLocalizations.protocol,
+              textScale: textScale,
+            ),
+          ),
         ),
         cell: (_, info) =>
             RecordCellText(info.metadata.network.toUpperCase(), muted: true),
