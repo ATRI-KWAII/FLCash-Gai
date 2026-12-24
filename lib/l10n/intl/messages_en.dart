@@ -575,6 +575,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Holds the start button and can\'t be removed",
     ),
     "currentProfile": MessageLookupByLibrary.simpleMessage("Current profile"),
+    "currentProxy": MessageLookupByLibrary.simpleMessage("Current"),
     "custom": MessageLookupByLibrary.simpleMessage("Custom"),
     "customColor": MessageLookupByLibrary.simpleMessage("Custom color"),
     "customImportDroppedSubRules": m8,
@@ -623,6 +624,8 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "delay": MessageLookupByLibrary.simpleMessage("Delay"),
     "delayFailed": MessageLookupByLibrary.simpleMessage("Failed"),
+    "delayQueued": MessageLookupByLibrary.simpleMessage("Delay test queued"),
+    "delayRunning": MessageLookupByLibrary.simpleMessage("Testing delay"),
     "delayTest": MessageLookupByLibrary.simpleMessage("Delay test"),
     "delayTestTimeout": MessageLookupByLibrary.simpleMessage(
       "Delay test timeout",

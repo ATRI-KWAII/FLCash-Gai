@@ -4576,6 +4576,31 @@ class AppLocalizations {
     return Intl.message('Add profile', name: 'addProfile', desc: '', args: []);
   }
 
+  /// `Current`
+  String get currentProxy {
+    return Intl.message('Current', name: 'currentProxy', desc: '', args: []);
+  }
+
+  /// `Delay test queued`
+  String get delayQueued {
+    return Intl.message(
+      'Delay test queued',
+      name: 'delayQueued',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Testing delay`
+  String get delayRunning {
+    return Intl.message(
+      'Testing delay',
+      name: 'delayRunning',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Delay test`
   String get delayTest {
     return Intl.message('Delay test', name: 'delayTest', desc: '', args: []);

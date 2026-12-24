@@ -8,18 +8,24 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-const _stripInset = 16.0;
-const _tabSpacing = 8.0;
 const _tabPadding = 16.0;
+const _desktopTabLimit = 256.0;
 
-/// The group chips over the proxies tab view. Only the chips in view are
-/// built: each chip's width comes from its label, so the strip can scroll to
-/// one it has not built.
+/// A tab's width comes from its label, so the strip can scroll to a group
+/// it has not built.
 class GroupTabs extends StatefulWidget {
-  const GroupTabs({super.key, required this.controller, required this.groups});
+  const GroupTabs({
+    super.key,
+    required this.controller,
+    required this.groups,
+    this.desktop = false,
+    this.onSelected,
+  });
 
   final TabController controller;
   final List<Group> groups;
+  final bool desktop;
+  final ValueChanged<int>? onSelected;
 
   @override
   State<GroupTabs> createState() => _GroupTabsState();
@@ -34,6 +40,8 @@ class _GroupTabsState extends State<GroupTabs> {
   final _fade = ValueNotifier(0.0);
   late final _selected = ValueNotifier(widget.controller.index);
   _TabExtents? _extents;
+
+  double get _stripInset => widget.desktop ? 0 : 16;
 
   @override
   void initState() {
@@ -97,7 +105,7 @@ class _GroupTabsState extends State<GroupTabs> {
       position.minScrollExtent,
       position.maxScrollExtent,
     );
-    if (jump) {
+    if (jump || (widget.desktop && context.disableAnimations)) {
       position.jumpTo(target);
     } else {
       position.animateTo(
@@ -109,13 +117,23 @@ class _GroupTabsState extends State<GroupTabs> {
   }
 
   void _select(int index) {
-    widget.controller.animateTo(index);
+    if (widget.onSelected case final onSelected?) {
+      onSelected(index);
+      return;
+    }
+    final controller = widget.controller;
+    controller.animateTo(
+      index,
+      duration: widget.desktop
+          ? context.motionDuration(controller.animationDuration)
+          : null,
+    );
   }
 
-  bool _handleMetrics(ScrollMetrics metrics) {
+  bool _handleMetrics(ScrollMetrics metrics, {bool resized = false}) {
     _fade.value = (metrics.extentAfter / _fadeExtent).clamp(0.0, 1.0);
     final hasMore = metrics.maxScrollExtent > 0;
-    if (hasMore != _hasMore.value) {
+    if (hasMore != _hasMore.value || (widget.desktop && resized)) {
       _hasMore.value = hasMore;
       // The more button narrows the tabs it overflows.
       WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(jump: true));
@@ -172,16 +190,18 @@ class _GroupTabsState extends State<GroupTabs> {
         end: hasMore ? 0 : _stripInset,
       ),
       itemExtentBuilder: (index, _) => index < extents.widths.length
-          ? extents.widths[index] + (index < last ? _tabSpacing : 0)
+          ? extents.widths[index] + (index < last ? extents.spacing : 0)
           : null,
       childrenDelegate: _TabsDelegate(
         (_, index) => Padding(
           padding: EdgeInsetsDirectional.only(
-            end: index < last ? _tabSpacing : 0,
+            end: index < last ? extents.spacing : 0,
           ),
           child: _GroupTab(
             name: groups[index].name,
             index: index,
+            desktop: widget.desktop,
+            showTooltip: extents.widths[index] == _desktopTabLimit,
             selected: _selected,
             onPressed: () => _select(index),
           ),
@@ -194,9 +214,14 @@ class _GroupTabsState extends State<GroupTabs> {
 
   @override
   Widget build(BuildContext context) {
-    final extents = _extents = _TabExtents.of(context, widget.groups, _extents);
-    return SizedBox(
-      height: TonalButtonSize.section.button,
+    final extents = _extents = _TabExtents.of(context, widget, _extents);
+    return Container(
+      height: widget.desktop ? 50.ap(context) : TonalButtonSize.section.button,
+      decoration: widget.desktop
+          ? BoxDecoration(
+              border: Border(bottom: Divider.createBorderSide(context)),
+            )
+          : null,
       child: ValueListenableBuilder(
         valueListenable: _hasMore,
         builder: (_, hasMore, moreButton) {
@@ -205,7 +230,7 @@ class _GroupTabsState extends State<GroupTabs> {
               Expanded(
                 child: NotificationListener<ScrollMetricsNotification>(
                   onNotification: (notification) =>
-                      _handleMetrics(notification.metrics),
+                      _handleMetrics(notification.metrics, resized: true),
                   child: NotificationListener<ScrollUpdateNotification>(
                     onNotification: (notification) =>
                         _handleMetrics(notification.metrics),
@@ -224,7 +249,10 @@ class _GroupTabsState extends State<GroupTabs> {
               ),
               if (hasMore)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 8, end: 16),
+                  padding: EdgeInsetsDirectional.only(
+                    start: 8,
+                    end: _stripInset,
+                  ),
                   child: moreButton,
                 ),
             ],
@@ -236,39 +264,42 @@ class _GroupTabsState extends State<GroupTabs> {
   }
 }
 
-/// The width each chip lays its label out at, worked out the way a
-/// [Card]'s button sizes itself.
 class _TabExtents {
-  _TabExtents._(this._key, this.widths) : starts = _startsOf(widths);
+  _TabExtents._(this._key, this.widths, this.spacing)
+    : starts = _startsOf(widths, spacing);
 
   final Object _key;
   final List<double> widths;
+  final double spacing;
   final List<double> starts;
 
   double get total => widths.isEmpty ? 0 : starts.last + widths.last;
 
-  static List<double> _startsOf(List<double> widths) {
+  static List<double> _startsOf(List<double> widths, double spacing) {
     final starts = <double>[];
     var start = 0.0;
     for (final width in widths) {
       starts.add(start);
-      start += width + _tabSpacing;
+      start += width + spacing;
     }
     return starts;
   }
 
   static _TabExtents of(
     BuildContext context,
-    List<Group> groups,
+    GroupTabs tabs,
     _TabExtents? previous,
   ) {
     final style = AppTextStyle.subheadline.of(context, emphasized: true);
-    final minWidth = Card.minimumOf(context).minWidth;
-    final padding = Card.paddingOf(
-      context,
-      const EdgeInsets.symmetric(horizontal: _tabPadding),
-    ).horizontal;
-    final names = [for (final group in groups) group.name];
+    final minWidth = tabs.desktop ? 40.0 : Card.minimumOf(context).minWidth;
+    final maxWidth = tabs.desktop ? _desktopTabLimit : double.infinity;
+    final padding = tabs.desktop
+        ? 0.0
+        : Card.paddingOf(
+            context,
+            const EdgeInsets.symmetric(horizontal: _tabPadding),
+          ).horizontal;
+    final names = [for (final group in tabs.groups) group.name];
     final key = (
       _NamesKey(names),
       style,
@@ -284,11 +315,9 @@ class _TabExtents {
     }
     return _TabExtents._(key, [
       for (final name in names)
-        max(
-          minWidth,
-          EmojiText.widthOf(context, name, style).ceilToDouble() + padding,
-        ),
-    ]);
+        (EmojiText.widthOf(context, name, style).ceilToDouble() + padding)
+            .clamp(minWidth, maxWidth),
+    ], tabs.desktop ? 32 : 8);
   }
 }
 
@@ -331,12 +360,16 @@ class _GroupTab extends StatefulWidget {
   const _GroupTab({
     required this.name,
     required this.index,
+    required this.desktop,
+    required this.showTooltip,
     required this.selected,
     required this.onPressed,
   });
 
   final String name;
   final int index;
+  final bool desktop;
+  final bool showTooltip;
   final ValueListenable<int> selected;
   final VoidCallback onPressed;
 
@@ -381,6 +414,41 @@ class _GroupTabState extends State<_GroupTab> {
   Widget build(BuildContext context) {
     final selected = _isSelected;
     final colorScheme = context.colorScheme;
+    if (widget.desktop) {
+      final label = EmojiText(
+        widget.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyle.subheadline
+            .of(context, emphasized: selected)
+            .copyWith(
+              color: selected
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+            ),
+      );
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: selected
+              ? Border(bottom: BorderSide(color: colorScheme.primary, width: 2))
+              : null,
+        ),
+        child: PressSurface(
+          fill: Colors.transparent,
+          shape: AppShape.sm,
+          minimum: const BoxConstraints(minHeight: 40),
+          selected: selected,
+          onPressed: widget.onPressed,
+          child: widget.showTooltip
+              ? Tooltip(
+                  message: widget.name,
+                  excludeFromSemantics: true,
+                  child: label,
+                )
+              : label,
+        ),
+      );
+    }
     return Card(
       isSelected: selected,
       fillsSelection: true,

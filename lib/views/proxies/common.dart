@@ -2,9 +2,13 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/metrics.dart';
 import 'package:prism_ui/typography.dart';
 
 const proxyGridSpacing = 8.0;
+
+double proxyDesktopInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= 1120 ? 48 : 16;
 
 double get listHeaderHeight {
   final measure = globalState.measure;
@@ -32,8 +36,24 @@ double getItemHeight(ProxyCardType proxyCardType) {
   };
 }
 
+double getProxyItemHeight(
+  BuildContext context,
+  ProxyCardType proxyCardType, {
+  required bool desktop,
+}) {
+  return desktop ? 64.ap(context) : getItemHeight(proxyCardType);
+}
+
 double getRowExtent(ProxyCardType proxyCardType) =>
     getItemHeight(proxyCardType) + proxyGridSpacing;
+
+double getProxyRowExtent(
+  BuildContext context,
+  ProxyCardType proxyCardType, {
+  required bool desktop,
+}) =>
+    getProxyItemHeight(context, proxyCardType, desktop: desktop) +
+    proxyGridSpacing;
 
 class GroupOffsets {
   const GroupOffsets(this.groups, this.offsets);

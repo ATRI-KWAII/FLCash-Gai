@@ -83,11 +83,12 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
       return;
     }
     final cardType = ref.read(proxiesTabStateProvider).proxyCardType;
+    final desktop = isDesktopPlatform && !context.isMobileView;
     final rowOffset = selectedRowOffset(
       proxies: group.all,
       selectedProxyName: ref.read(selectedProxyNameProvider(group.name)),
       columns: _columns,
-      rowExtent: getRowExtent(cardType),
+      rowExtent: getProxyRowExtent(context, cardType, desktop: desktop),
     );
     if (rowOffset == null) {
       return;
@@ -176,6 +177,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     );
     _pruneScrollControllers(groups);
     final controller = _tabController;
+    final desktop = isDesktopPlatform && !context.isMobileView;
     return NullStatusSwitcher(
       isEmpty: groups.isEmpty || controller == null,
       isSearching: isSearching,
@@ -193,15 +195,32 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                       top: context.contentTopPadding - context.appBarInset,
                       bottom: 16,
                     ),
-                    child: GroupTabs(controller: controller, groups: groups),
+                    child: Padding(
+                      padding: desktop
+                          ? EdgeInsets.symmetric(
+                              horizontal: proxyDesktopInset(context),
+                            )
+                          : EdgeInsets.zero,
+                      child: GroupTabs(
+                        controller: controller,
+                        groups: groups,
+                        desktop: desktop,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: WidthBuilder(
                       builder: (_, width) {
-                        final columns = getProxiesColumns(
-                          max(width - 32, 0),
-                          proxiesLayout,
-                        );
+                        final inset = desktop
+                            ? proxyDesktopInset(context)
+                            : 16.0;
+                        final double available = max(
+                          width - inset * 2,
+                          0,
+                        ).toDouble();
+                        final columns = desktop
+                            ? (available >= 900 ? 2 : 1)
+                            : getProxiesColumns(available, proxiesLayout);
                         _columns = columns;
                         return TabBarView(
                           controller: controller,
@@ -213,6 +232,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                                 group: group,
                                 columns: columns,
                                 cardType: cardType,
+                                desktop: desktop,
                               ),
                           ],
                         );
@@ -231,6 +251,7 @@ class ProxyGroupView extends ConsumerWidget {
   final ScrollController controller;
   final int columns;
   final ProxyCardType cardType;
+  final bool desktop;
 
   const ProxyGroupView({
     super.key,
@@ -238,6 +259,7 @@ class ProxyGroupView extends ConsumerWidget {
     required this.controller,
     required this.columns,
     required this.cardType,
+    required this.desktop,
   });
 
   PageStorageKey _getPageStorageKey(WidgetRef ref) {
@@ -253,6 +275,7 @@ class ProxyGroupView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final proxies = group.all;
+    final inset = desktop ? proxyDesktopInset(context) : 16.0;
     return Scrollbar(
       controller: controller,
       thumbVisibility: true,
@@ -260,15 +283,19 @@ class ProxyGroupView extends ConsumerWidget {
         key: _getPageStorageKey(ref),
         controller: controller,
         padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
+          left: inset,
+          right: inset,
           bottom: 16 + context.bottomInset,
         ),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
           mainAxisSpacing: proxyGridSpacing,
-          crossAxisSpacing: 8,
-          mainAxisExtent: getItemHeight(cardType),
+          crossAxisSpacing: desktop ? 48 : 8,
+          mainAxisExtent: getProxyItemHeight(
+            context,
+            cardType,
+            desktop: desktop,
+          ),
         ),
         itemCount: proxies.length,
         addAutomaticKeepAlives: false,
@@ -280,6 +307,7 @@ class ProxyGroupView extends ConsumerWidget {
             type: cardType,
             proxy: proxy,
             groupName: group.name,
+            desktop: desktop,
           );
         },
       ),
