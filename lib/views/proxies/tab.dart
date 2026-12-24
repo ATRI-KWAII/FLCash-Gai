@@ -38,11 +38,19 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
       if (prev == next) {
         return;
       }
-      if (!stringListEquality.equals(prev?.groupNames, next.groupNames)) {
-        final groupNames = next.groupNames;
-        final currentGroupName = next.currentGroupName;
-        final index = groupNames.indexWhere((item) => item == currentGroupName);
-        _updateTabController(groupNames.length, index);
+      final names = next.groupNames;
+      final name = next.currentGroupName;
+      if (!stringListEquality.equals(prev?.groupNames, names)) {
+        _updateTabController(
+          names.length,
+          name == null ? -1 : names.indexOf(name),
+        );
+      } else if (widget.desktop && name != null && names.isNotEmpty) {
+        // The dashboard picker can change the group while this page stays mounted.
+        final controller = _tabController;
+        if (controller == null || names[controller.index] == name) return;
+        final index = names.indexOf(name);
+        if (index >= 0) controller.index = index;
       }
     }, fireImmediately: true);
   }
