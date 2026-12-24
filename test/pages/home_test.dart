@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart' show system;
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/app_ports.dart';
@@ -84,6 +86,7 @@ void main() {
     Brightness brightness = Brightness.light,
     Locale? locale,
     List<Profile> profiles = const [],
+    SetupAction Function() setup = _DashboardActions.new,
     List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = size;
@@ -93,7 +96,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         profilesProvider.overrideWith(() => _HomeTestProfiles(profiles)),
-        setupActionProvider.overrideWith(_DashboardActions.new),
+        setupActionProvider.overrideWith(setup),
         ...overrides,
       ],
     );
@@ -178,6 +181,82 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('desktop controls follow a rollback of their settings', (
+    tester,
+  ) async {
+    final container = await pumpHome(tester);
+    final network = container.read(networkSettingProvider);
+    final patch = container.read(patchClashConfigProvider);
+    final switches = find.descendant(
+      of: find.byType(DesktopControls),
+      matching: find.byType(Switch),
+    );
+    Iterable<bool> values() =>
+        tester.widgetList<Switch>(switches).map((widget) => widget.value);
+
+    await tester.tap(control('Direct'));
+    await tester.tap(control('System proxy'));
+    await tester.tap(control('TUN'));
+    await tester.pump();
+    expect(values(), [false, true]);
+    expect(
+      tester.getSemantics(control('Direct')),
+      isSemantics(isSelected: true),
+    );
+
+    container.read(networkSettingProvider.notifier).value = network;
+    container.read(patchClashConfigProvider.notifier).value = patch;
+    await tester.pump();
+    expect(values(), [true, false]);
+    expect(tester.getSemantics(control('Rule')), isSemantics(isSelected: true));
+    expect(
+      tester.getSemantics(control('Direct')),
+      isSemantics(isSelected: false),
+    );
+    final recorder =
+        container.read(setupActionProvider.notifier) as _DashboardActions;
+    expect(recorder.requests, [Mode.direct]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  for (final running in [false, true]) {
+    testWidgets(
+      'desktop restores its status when ${running ? "stop" : "start"} fails',
+      (tester) async {
+        final listener = _RejectedListener();
+        await pumpHome(
+          tester,
+          setup: () => listener,
+          profiles: const [Profile(id: 1, autoUpdateDuration: Duration.zero)],
+          overrides: [
+            initProvider.overrideWithBuild((_, _) => true),
+            appVisibleProvider.overrideWithBuild((_, _) => false),
+            runTimeProvider.overrideWithBuild((_, _) => running ? 1 : null),
+            suspendProvider.overrideWithValue(false),
+            outboundIpProbeProvider.overrideWith(_ExitProbe.new),
+            vpnRouteAddressProvider.overrideWith((_) async => []),
+          ],
+        );
+        final action = find.byTooltip(running ? 'Stop' : 'Start');
+        await tester.tap(action);
+        await tester.pump();
+        expect(listener.requests, [!running]);
+        expect(find.text(running ? 'Not running' : 'Running'), findsOneWidget);
+        listener.response.completeError(
+          StateError('Listener rejected update'),
+          StackTrace.empty,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text(running ? 'Running' : 'Not running'), findsOneWidget);
+        expect(action.hitTestable(), findsOneWidget);
+        expect(listener.requests, [!running]);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 5));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  }
 
   testWidgets('desktop rates and independent trends keep controls in place', (
     tester,
@@ -2289,6 +2368,17 @@ class _NavigationItems extends Notifier<List<NavigationItem>> {
   List<NavigationItem> build() => const [];
 
   void set(List<NavigationItem> items) => state = items;
+}
+
+class _RejectedListener extends SetupAction {
+  final requests = <bool>[];
+  final response = Completer<void>();
+
+  @override
+  Future<void> setCoreRunning(bool running) {
+    requests.add(running);
+    return response.future;
+  }
 }
 
 class _DashboardActions extends SetupAction {
