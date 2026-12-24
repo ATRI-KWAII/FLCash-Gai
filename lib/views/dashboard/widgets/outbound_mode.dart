@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 
 import 'card.dart';
+import 'network_takeover.dart';
 
 Glyph _glyphOf(Mode mode) => switch (mode) {
   Mode.rule => AppGlyphs.rules,
@@ -168,6 +169,78 @@ class OutboundModeBar extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class DesktopControls extends ConsumerWidget {
+  const DesktopControls({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(
+      patchClashConfigProvider.select((state) => state.mode),
+    );
+    final scheme = context.colorScheme;
+    final style = AppTextStyle.subheadline.of(context);
+    const inset = 4.0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 24,
+        runSpacing: 8,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              Text(context.appLocalizations.outboundMode, style: style),
+              Container(
+                padding: const EdgeInsets.all(inset),
+                decoration: ShapeDecoration(
+                  color: scheme.surfaceContainerHigh,
+                  shape: AppShape.all(AppCorner.sm + inset),
+                ),
+                child: Wrap(
+                  spacing: 2,
+                  children: [
+                    for (final item in Mode.values)
+                      PressSurface(
+                        fill: mode == item
+                            ? scheme.onSurface
+                            : Colors.transparent,
+                        foreground: mode == item
+                            ? scheme.surface
+                            : scheme.onSurfaceVariant,
+                        shape: AppShape.sm,
+                        selected: mode == item,
+                        ringStandsOff: mode == item,
+                        minimum: const BoxConstraints(
+                          minWidth: 70,
+                          minHeight: 34,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        textStyle: AppTextStyle.subheadline.of(
+                          context,
+                          emphasized: mode == item,
+                        ),
+                        onPressed: () => _changeMode(ref, item),
+                        child: Text(item.label),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const DesktopTakeover(),
+        ],
       ),
     );
   }

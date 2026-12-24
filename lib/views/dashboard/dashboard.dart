@@ -110,9 +110,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   }
 }
 
-/// Four columns fill the window, the tables taking what the rows above them
-/// leave. A window too short for the tables, and every two column one, gets
-/// the summary cards instead, so no list scrolls inside a page that scrolls.
 class _DesktopDashboard extends StatelessWidget {
   const _DesktopDashboard({
     required this.platform,
@@ -129,10 +126,14 @@ class _DesktopDashboard extends StatelessWidget {
     final density = DashboardDensityScope.of(context);
     final compact = density.isCompact;
     final scale = DashboardDensityScope.scaleOf(context);
+    final desktop = DashboardWidget.networkTakeover.platforms.contains(
+      platform,
+    );
+    final wide = desktop && MediaQuery.sizeOf(context).width >= 1120 * scale;
     final base = EdgeInsetsDirectional.fromSTEB(
-      16,
+      wide ? 48 : 16,
       context.contentTopPadding,
-      24,
+      wide ? 48 : 24,
       24 + MediaQuery.paddingOf(context).bottom,
     );
     final topHeight = (compact ? 176 : 208) * scale;
@@ -164,127 +165,132 @@ class _DesktopDashboard extends StatelessWidget {
         );
         Widget sized(double height, Widget child) =>
             SizedBox(height: height, child: child);
-        final switches =
-            DashboardWidget.networkTakeover.platforms.contains(platform)
-            ? const [
-                (1, NetworkTakeoverTile(TakeoverSwitch.systemProxy)),
-                (1, NetworkTakeoverTile(TakeoverSwitch.tun)),
-              ]
-            : const [(2, VpnTile())];
         final half = columns ~/ 2;
         final summaries = row([
           (half, const ConnectionStatsCard()),
           (half, const ProxyGroupsSummaryCard()),
         ]);
-        if (columns == 2) {
-          return SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: padding,
-            child: Column(
-              spacing: gap,
+        final rows = [
+          if (desktop) ...[
+            sized(
+              topHeight,
+              const RepaintBoundary(child: CurrentOutboundCard()),
+            ),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                sized(
-                  topHeight,
-                  const RepaintBoundary(child: CurrentOutboundCard()),
-                ),
-                sized(
-                  topHeight,
-                  row(const [
-                    (1, SpeedCard(direction: TrafficDirection.upload)),
-                    (1, SpeedCard(direction: TrafficDirection.download)),
-                  ]),
-                ),
-                sized(
-                  controlHeight,
-                  const RepaintBoundary(child: OutboundModeBar()),
-                ),
-                sized(controlHeight, row(switches)),
-                sized(
-                  middleHeight,
-                  row(const [(1, IntranetIpCard()), (1, ProfilesCard())]),
-                ),
-                sized(
-                  middleHeight,
-                  row(const [(1, ServiceStatusCard()), (1, MemoryInfo())]),
-                ),
-                sized(summaryHeight, summaries),
+                Divider(height: 1),
+                RepaintBoundary(child: DesktopControls()),
+                Divider(height: 1),
+                RepaintBoundary(child: DesktopTraffic()),
+                Divider(height: 1),
               ],
             ),
-          );
-        }
-        final rows = [
-          sized(
-            topHeight,
-            row(const [
-              (2, CurrentOutboundCard()),
-              (1, SpeedCard(direction: TrafficDirection.upload)),
-              (1, SpeedCard(direction: TrafficDirection.download)),
-            ]),
-          ),
-          sized(
-            controlHeight,
-            row([(2, const OutboundModeBar()), ...switches]),
-          ),
-          sized(
-            middleHeight,
-            row([
-              (1, const IntranetIpCard()),
-              (1, const ProfilesCard()),
-              (
-                1,
-                ServiceStatusCard(
-                  columns: column >= _servicePairColumnMin * scale ? 2 : 1,
+          ] else if (columns == 2) ...[
+            sized(
+              topHeight,
+              const RepaintBoundary(child: CurrentOutboundCard()),
+            ),
+            sized(
+              topHeight,
+              row(const [
+                (1, SpeedCard(direction: TrafficDirection.upload)),
+                (1, SpeedCard(direction: TrafficDirection.download)),
+              ]),
+            ),
+            sized(
+              controlHeight,
+              const RepaintBoundary(child: OutboundModeBar()),
+            ),
+            sized(controlHeight, row(const [(2, VpnTile())])),
+          ] else ...[
+            sized(
+              topHeight,
+              row(const [
+                (2, CurrentOutboundCard()),
+                (1, SpeedCard(direction: TrafficDirection.upload)),
+                (1, SpeedCard(direction: TrafficDirection.download)),
+              ]),
+            ),
+            sized(
+              controlHeight,
+              row(const [(2, OutboundModeBar()), (2, VpnTile())]),
+            ),
+          ],
+          if (columns == 2) ...[
+            sized(
+              middleHeight,
+              row(const [(1, IntranetIpCard()), (1, ProfilesCard())]),
+            ),
+            sized(
+              middleHeight,
+              row(const [(1, ServiceStatusCard()), (1, MemoryInfo())]),
+            ),
+          ] else
+            sized(
+              middleHeight,
+              row([
+                (1, const IntranetIpCard()),
+                (1, const ProfilesCard()),
+                (
+                  1,
+                  ServiceStatusCard(
+                    columns: column >= _servicePairColumnMin * scale ? 2 : 1,
+                  ),
                 ),
-              ),
-              (1, const MemoryInfo()),
-            ]),
-          ),
+                (1, const MemoryInfo()),
+              ]),
+            ),
         ];
-        final rowsHeight =
-            padding.vertical +
-            topHeight +
-            controlHeight +
-            middleHeight +
-            gap * 3;
-        final tablesFit = constraints.maxHeight >= rowsHeight + tablesHeight;
-        final fills = constraints.maxHeight >= rowsHeight + summaryHeight;
-        return SingleChildScrollView(
+        return CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          child: SizedBox(
-            height: fills ? constraints.maxHeight : null,
-            child: Padding(
-              padding: padding,
-              child: Column(
-                spacing: gap,
-                children: [
-                  ...rows,
-                  if (tablesFit)
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: gap,
-                        children: const [
-                          Expanded(
-                            flex: 3,
-                            child: RepaintBoundary(
-                              child: ConnectionsTableCard(),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: RepaintBoundary(child: ProxyGroupsCard()),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (fills)
-                    Expanded(child: summaries)
-                  else
-                    sized(summaryHeight, summaries),
-                ],
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: padding.copyWith(bottom: gap),
+                child: Column(spacing: gap, children: rows),
               ),
             ),
-          ),
+            SliverLayoutBuilder(
+              builder: (context, viewport) {
+                final remaining =
+                    viewport.viewportMainAxisExtent -
+                    viewport.precedingScrollExtent -
+                    padding.bottom;
+                final tablesFit = columns == 4 && remaining >= tablesHeight;
+                return SliverToBoxAdapter(
+                  child: Padding(
+                    padding: padding.copyWith(top: 0),
+                    child: sized(
+                      columns == 2
+                          ? summaryHeight
+                          : math.max(summaryHeight, remaining),
+                      tablesFit
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: gap,
+                              children: const [
+                                Expanded(
+                                  flex: 3,
+                                  child: RepaintBoundary(
+                                    child: ConnectionsTableCard(),
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: RepaintBoundary(
+                                    child: ProxyGroupsCard(),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : summaries,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
         );
       },
     );

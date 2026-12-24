@@ -48,17 +48,13 @@ _RowMetrics _tileMetricsOf(DashboardDensity density) => density.isCompact
 enum TakeoverSwitch { systemProxy, tun }
 
 class _TakeoverRow extends ConsumerWidget {
-  const _TakeoverRow({
-    required this.kind,
-    required this.metrics,
-    required this.showIcon,
-    this.color,
-  });
+  const _TakeoverRow(this.kind, {required this.showIcon}) : inline = false;
+
+  const _TakeoverRow.inline(this.kind) : showIcon = false, inline = true;
 
   final TakeoverSwitch kind;
-  final _RowMetrics metrics;
   final bool showIcon;
-  final Color? color;
+  final bool inline;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,6 +80,32 @@ class _TakeoverRow extends ConsumerWidget {
         : ref
               .read(patchClashConfigProvider.notifier)
               .update((state) => state.copyWith.tun(enable: value));
+    if (inline) {
+      return Tooltip(
+        message: value ? on : appLocalizations.disabled,
+        child: DashboardBlock(
+          radius: AppCorner.sm,
+          color: Colors.transparent,
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          onTap: () => change(!value),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 14,
+            children: [
+              Flexible(
+                child: Text(title, style: AppTextStyle.subheadline.of(context)),
+              ),
+              DashboardSwitch(
+                value: value,
+                semanticLabel: title,
+                onChanged: change,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    const metrics = _cardRowMetrics;
     return DashboardSwitchRow(
       glyph: systemProxy ? AppGlyphs.shuffle : AppGlyphs.vpn,
       title: title,
@@ -98,7 +120,6 @@ class _TakeoverRow extends ConsumerWidget {
           ? metrics.padding
           : metrics.padding.copyWith(left: metrics.titleStart),
       radius: metrics.radius,
-      color: color,
       showIcon: showIcon,
       onTap: () => change(!value),
       onChanged: change,
@@ -146,11 +167,7 @@ class NetworkTakeoverCard extends StatelessWidget {
                 spacing: 8,
                 children: [
                   for (final kind in TakeoverSwitch.values)
-                    _TakeoverRow(
-                      kind: kind,
-                      metrics: metrics,
-                      showIcon: showIcon,
-                    ),
+                    _TakeoverRow(kind, showIcon: showIcon),
                 ],
               );
             },
@@ -161,42 +178,11 @@ class NetworkTakeoverCard extends StatelessWidget {
   }
 }
 
-/// One switch as a card of its own, in the desktop's control row.
-class NetworkTakeoverTile extends StatelessWidget {
-  const NetworkTakeoverTile(this.kind, {super.key});
-
-  final TakeoverSwitch kind;
-
-  @override
-  Widget build(BuildContext context) {
-    final metrics = _tileMetricsOf(DashboardDensityScope.of(context));
-    return DashboardCard(
-      padding: EdgeInsets.zero,
-      child: LayoutBuilder(
-        builder: (context, constraints) => _TakeoverRow(
-          kind: kind,
-          metrics: metrics,
-          color: Colors.transparent,
-          showIcon: DashboardSwitchRow.iconFits(
-            context,
-            width: constraints.maxWidth,
-            iconSize: metrics.icon,
-            padding: metrics.padding,
-            titles: [
-              for (final kind in TakeoverSwitch.values) _titleOf(context, kind),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 void _setVpn(WidgetRef ref, bool value) => ref
     .read(vpnSettingProvider.notifier)
     .update((state) => state.copyWith(enable: value));
 
-/// The VPN switch in the grid's control row, in place of the takeover tiles.
+/// The VPN switch in the tablet grid.
 class VpnTile extends ConsumerWidget {
   const VpnTile({super.key});
 
@@ -294,6 +280,33 @@ class VpnCard extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class DesktopTakeover extends StatelessWidget {
+  const DesktopTakeover({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const system = _TakeoverRow.inline(TakeoverSwitch.systemProxy);
+    const tun = _TakeoverRow.inline(TakeoverSwitch.tun);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth <
+            360 * MediaQuery.textScalerOf(context).scale(1)) {
+          return const Wrap(spacing: 24, children: [system, tun]);
+        }
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: constraints.maxWidth >= 900 ? 44 : 20,
+          children: [
+            const Flexible(child: system),
+            Container(width: 1, height: 24, color: Divider.colorOf(context)),
+            const Flexible(child: tun),
+          ],
+        );
+      },
     );
   }
 }

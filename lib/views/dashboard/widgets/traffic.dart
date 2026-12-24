@@ -76,8 +76,12 @@ class _Figure extends StatelessWidget {
 /// The zero line is the chart's bottom: a card lets the chart bleed past its
 /// edge so idle traffic, or none sampled yet, leaves no line.
 class _SpeedChart extends StatelessWidget {
-  const _SpeedChart({required this.direction, required this.traffics});
-
+  const _SpeedChart({
+    required this.direction,
+    required this.traffics,
+    this.color,
+  });
+  final Color? color;
   final TrafficDirection direction;
   final FixedList<Traffic> traffics;
 
@@ -91,7 +95,7 @@ class _SpeedChart extends StatelessWidget {
       capacity: traffics.maxLength,
       minScale: _minSpeedScale,
       baselineRatio: 1,
-      color: direction.colorOf(context),
+      color: color ?? direction.colorOf(context),
     );
   }
 }
@@ -324,6 +328,142 @@ class _SpeedTile extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class DesktopTraffic extends StatelessWidget {
+  const DesktopTraffic({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const download = _DesktopRate(direction: TrafficDirection.download);
+    const upload = _DesktopRate(direction: TrafficDirection.upload);
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 440 * scale) {
+          return const Column(children: [download, Divider(height: 1), upload]);
+        }
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            const Row(
+              spacing: 64,
+              children: [
+                Expanded(child: download),
+                Expanded(child: upload),
+              ],
+            ),
+            Positioned(
+              top: 0,
+              bottom: 0,
+              child: ColoredBox(
+                color: Divider.colorOf(context),
+                child: const SizedBox(width: 1),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _DesktopRate extends ConsumerWidget {
+  const _DesktopRate({required this.direction});
+
+  final TrafficDirection direction;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final traffics = ref.watch(trafficsProvider);
+    final total = ref.watch(totalTrafficProvider.select(direction.of));
+    final samples = traffics.list;
+    final speed = samples.isEmpty ? null : direction.of(samples.last).traffic;
+    final localizations = context.appLocalizations;
+    final peak = samples.fold<num>(
+      0,
+      (value, sample) => math.max(value, direction.of(sample)),
+    );
+    final scheme = context.colorScheme;
+    final color = direction == TrafficDirection.download
+        ? scheme.primary
+        : scheme.brightness == Brightness.light
+        ? scheme.secondary
+        : scheme.success;
+    const style = AppTextStyle.largeTitle;
+    final scale =
+        MediaQuery.textScalerOf(context).scale(style.size) / style.size;
+    final reading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            GlyphIcon(direction.glyph, size: 16, color: color),
+            Flexible(
+              child: Text(
+                direction.labelOf(context),
+                style: DashboardText.cardTitle(context),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: (style.leading + 8) * scale,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: speed == null
+                ? Text(
+                    localizations.noData,
+                    style: AppTextStyle.body.of(context),
+                  )
+                : _Figure(
+                    show: speed,
+                    unit: _speedUnit(speed),
+                    style: style,
+                    unitStyle: AppTextStyle.subheadline,
+                  ),
+          ),
+        ),
+      ],
+    );
+    final chart = SizedBox(
+      height: 60,
+      child: speed == null
+          ? null
+          : _SpeedChart(direction: direction, traffics: traffics, color: color),
+    );
+    return Tooltip(
+      message: [
+        if (speed != null)
+          localizations.trafficPeak('${dashboardTraffic(peak)}/s'),
+        localizations.trafficTotal(dashboardTraffic(total)),
+      ].join('\n'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 380 * scale) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [reading, chart],
+              );
+            }
+            return Row(
+              spacing: 16,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(flex: 4, child: reading),
+                Expanded(flex: 5, child: chart),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }

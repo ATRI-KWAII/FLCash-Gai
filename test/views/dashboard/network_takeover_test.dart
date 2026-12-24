@@ -3,7 +3,6 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/views/dashboard/widgets/network_takeover.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -165,49 +164,20 @@ void main() {
     expect(find.text(currentAppLocalizations.enabled), findsOneWidget);
   });
 
-  testWidgets('narrow tiles drop their icons together before a title is cut '
-      'short', (tester) async {
-    Future<void> pumpTile(
-      double width, [
-      TakeoverSwitch kind = TakeoverSwitch.systemProxy,
-    ]) async {
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: TestApp(
-            child: HostScaffold(
-              body: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: width,
-                  height: 56,
-                  child: DashboardDensityScope(
-                    density: DashboardDensity.compact,
-                    scale: 1,
-                    child: NetworkTakeoverTile(kind),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    await pumpTile(400);
-    expect(find.byType(ShapeBadge), findsOneWidget);
-
-    await pumpTile(160);
-    expect(find.byType(ShapeBadge), findsNothing);
-    expect(find.byType(DashboardSwitch), findsOneWidget);
+  testWidgets('narrow desktop switches wrap with their labels and hints', (
+    tester,
+  ) async {
+    await pumpCard(
+      tester,
+      const Align(child: SizedBox(width: 180, child: DesktopTakeover())),
+    );
+    expect(find.byType(DashboardSwitch), findsNWidgets(2));
+    expect(find.byTooltip('Port 7890'), findsOneWidget);
+    expect(find.byTooltip(currentAppLocalizations.disabled), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('System proxy')).dx,
-      dashboardCardPadding(DashboardDensity.compact).left,
+      tester.getTopLeft(find.text('TUN')).dy,
+      greaterThan(tester.getBottomLeft(find.text('System proxy')).dy),
     );
     expect(tester.takeException(), isNull);
-
-    await pumpTile(200, TakeoverSwitch.tun);
-    expect(find.byType(ShapeBadge), findsNothing);
   });
 }

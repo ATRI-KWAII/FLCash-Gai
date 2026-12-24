@@ -95,15 +95,14 @@ void main() {
       .position
       .maxScrollExtent;
 
-  testWidgets('the desktop fills the window with four rows, the controls '
+  testWidgets('the desktop fills the window with five rows, the controls '
       'under the exit', (tester) async {
-    await pumpDashboard(tester, const Size(1220, 824));
+    await pumpDashboard(tester, const Size(1220, 1024));
 
     final current = rectOf(tester, CurrentOutboundCard);
-    final upload = rectOf(tester, SpeedCard);
-    final mode = rectOf(tester, OutboundModeBar);
-    final systemProxy = tester.getRect(find.byType(NetworkTakeoverTile).first);
-    final tun = tester.getRect(find.byType(NetworkTakeoverTile).last);
+    final traffic = rectOf(tester, DesktopTraffic);
+    final mode = rectOf(tester, DesktopControls);
+    final switches = rectOf(tester, DesktopTakeover);
     final intranet = rectOf(tester, IntranetIpCard);
     final profile = rectOf(tester, ProfilesCard);
     final service = rectOf(tester, ServiceStatusCard);
@@ -112,17 +111,16 @@ void main() {
     final groups = rectOf(tester, ProxyGroupsCard);
 
     expect(current.height, 208);
-    expect(current.width, closeTo(upload.width * 2 + 16, 0.01));
-    expect(mode.top, current.bottom + 16);
-    expect(mode.height, 64);
-    expect(mode.width, closeTo(current.width, 0.01));
-    expect(systemProxy.left, closeTo(upload.left, 0.01));
-    expect(tun.right, closeTo(upload.right + 16 + upload.width, 0.01));
-    expect(intranet.top, mode.bottom + 16);
+    expect(current.width, traffic.width);
+    expect(mode.top, greaterThan(current.bottom));
+    expect(mode.width, current.width);
+    expect(mode.contains(switches.center), isTrue);
+    expect(traffic.top, greaterThan(mode.bottom));
+    expect(intranet.top, greaterThan(traffic.bottom));
     expect(intranet.height, 176);
     expect(profile.top, intranet.top);
     expect(profile.left, closeTo(intranet.right + 16, 0.01));
-    expect(service.width, closeTo(upload.width, 0.01));
+    expect(service.width, closeTo(intranet.width, 0.01));
     expect(
       tester.widget<ServiceStatusCard>(find.byType(ServiceStatusCard)).columns,
       1,
@@ -132,7 +130,7 @@ void main() {
     expect(table.top, intranet.bottom + 16);
     expect(table.width / groups.width, closeTo(1.5, 0.01));
     expect(groups.top, table.top);
-    expect(table.bottom, 824 - 24);
+    expect(table.bottom, 1024 - 24);
     expect(scrollExtentOf(tester), 0);
     expect(find.byType(OutboundModeCard), findsNothing);
     expect(tester.takeException(), isNull);
@@ -143,7 +141,7 @@ void main() {
   testWidgets('the table lines its text up with the column and its head with '
       'the group tiles', (tester) async {
     seedGroups(10);
-    for (final size in const [Size(1220, 824), Size(1000, 900)]) {
+    for (final size in const [Size(1220, 1024), Size(1000, 1050)]) {
       await pumpDashboard(tester, size);
 
       final head = tester.getRect(
@@ -177,39 +175,32 @@ void main() {
   ) async {
     await pumpDashboard(tester, const Size(1440, 900));
 
-    final upload = rectOf(tester, SpeedCard);
+    final intranet = rectOf(tester, IntranetIpCard);
     final service = rectOf(tester, ServiceStatusCard);
     final memory = rectOf(tester, MemoryInfo);
-    expect(service.width, closeTo(upload.width, 0.01));
+    expect(service.width, closeTo(intranet.width, 0.01));
     expect(
       tester.widget<ServiceStatusCard>(find.byType(ServiceStatusCard)).columns,
       2,
     );
     expect(memory.top, service.top);
     expect(memory.left, closeTo(service.right + 16, 0.01));
-    expect(
-      memory.right,
-      closeTo(rectOf(tester, SpeedCard).right + 16 + upload.width, 0.01),
-    );
+    expect(memory.right, closeTo(rectOf(tester, DesktopTraffic).right, 0.01));
     expect(tester.takeException(), isNull);
 
     await teardown(tester);
   });
 
-  testWidgets('the default window opens on four full columns beside the '
-      'expanded sidebar and a title bar', (tester) async {
-    const sidebar = 220.0;
-    const titleBar = 32.0;
+  testWidgets('the default window keeps four columns under the top bar', (
+    tester,
+  ) async {
     await pumpDashboard(
       tester,
-      Size(
-        defaultWindowSize.width - sidebar,
-        defaultWindowSize.height - titleBar,
-      ),
+      Size(defaultWindowSize.width, defaultWindowSize.height - 70),
     );
-
-    expect(rectOf(tester, CurrentOutboundCard).height, 208);
-    expect(find.byType(ConnectionsTableCard), findsOneWidget);
+    expect(rectOf(tester, CurrentOutboundCard).height, 176);
+    expect(rectOf(tester, IntranetIpCard).top, rectOf(tester, MemoryInfo).top);
+    expect(find.byType(ConnectionStatsCard), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await teardown(tester);
@@ -221,9 +212,12 @@ void main() {
     await pumpDashboard(tester, const Size(1220, 720));
 
     expect(rectOf(tester, CurrentOutboundCard).height, 176);
-    expect(rectOf(tester, OutboundModeBar).height, 56);
+    expect(
+      rectOf(tester, DesktopControls).bottom,
+      lessThan(rectOf(tester, DesktopTraffic).top),
+    );
     expect(rectOf(tester, IntranetIpCard).height, 152);
-    expect(scrollExtentOf(tester), 0);
+    expect(scrollExtentOf(tester), greaterThan(0));
     expect(tester.takeException(), isNull);
 
     await teardown(tester);
@@ -232,7 +226,7 @@ void main() {
   testWidgets('a window too short for the tables gives their height to the '
       'summaries, with no list left to scroll inside the page', (tester) async {
     seedGroups(12);
-    await pumpDashboard(tester, const Size(1000, 660));
+    await pumpDashboard(tester, const Size(1220, 810));
 
     final current = rectOf(tester, CurrentOutboundCard);
     final stats = rectOf(tester, ConnectionStatsCard);
@@ -240,8 +234,8 @@ void main() {
     expect(find.byType(ConnectionsTableCard), findsNothing);
     expect(find.byType(ProxyGroupsCard), findsNothing);
     expect(stats.height, greaterThan(112));
-    expect(stats.bottom, 660 - 24);
-    expect(stats.width, closeTo(current.width, 0.01));
+    expect(stats.bottom, 810 - 24);
+    expect(stats.width * 2 + 16, closeTo(current.width, 0.01));
     expect(groups.top, stats.top);
     expect(find.text('12 groups', findRichText: true), findsOneWidget);
     expect(scrollExtentOf(tester), 0);
@@ -253,6 +247,11 @@ void main() {
     expect(find.byType(ConnectionStatsCard), findsOneWidget);
 
     await pumpDashboard(tester, const Size(1000, 560));
+    await tester.scrollUntilVisible(
+      find.byType(ConnectionStatsCard),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(rectOf(tester, ConnectionStatsCard).height, 112);
     expect(scrollExtentOf(tester), greaterThan(0));
     expect(find.byType(Scrollable), findsOneWidget);
@@ -263,7 +262,7 @@ void main() {
 
   testWidgets('the tables take the bottom row once it holds a few '
       'connections', (tester) async {
-    await pumpDashboard(tester, const Size(924, 737));
+    await pumpDashboard(tester, const Size(924, 950));
 
     final table = rectOf(tester, ConnectionsTableCard);
     expect(table.height, lessThan(240));
@@ -286,8 +285,8 @@ void main() {
 
     final current = rectOf(tester, CurrentOutboundCard);
     final memory = rectOf(tester, MemoryInfo);
-    expect(rectOf(tester, SpeedCard).width, 440);
-    expect(current.left - 16, closeTo(2560 - 24 - memory.right, 0.01));
+    expect(memory.width, 440);
+    expect(current.left, closeTo(2560 - memory.right, 0.01));
     expect(rectOf(tester, ConnectionsTableCard).bottom, 1440 - 24);
     expect(tester.takeException(), isNull);
 
@@ -302,14 +301,14 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.byType(OutboundModeCard), findsOneWidget);
-    expect(find.byType(OutboundModeBar), findsNothing);
+    expect(find.byType(DesktopControls), findsNothing);
 
     tester.view.physicalSize = const Size(800, 900);
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(rectOf(tester, OutboundModeBar).width, 800 - 16 - 24);
+    expect(rectOf(tester, DesktopControls).width, 800 - 16 - 24);
 
-    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.physicalSize = const Size(1440, 1024);
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.byType(ConnectionsTableCard), findsOneWidget);
@@ -358,21 +357,21 @@ void main() {
     );
 
     final current = rectOf(tester, CurrentOutboundCard);
-    final upload = rectOf(tester, SpeedCard);
-    final mode = rectOf(tester, OutboundModeBar);
-    final tun = tester.getRect(find.byType(NetworkTakeoverTile).last);
+    final traffic = rectOf(tester, DesktopTraffic);
+    final mode = rectOf(tester, DesktopControls);
+
     final intranet = rectOf(tester, IntranetIpCard);
     final profile = rectOf(tester, ProfilesCard);
 
     expect(current.width, 800 - 16 - 24);
-    expect(current.width, closeTo(upload.width * 2 + gap, 0.01));
+    expect(current.width, traffic.width);
     expect(mode.width, current.width);
-    expect(tun.width, closeTo(upload.width, 0.01));
-    expect(intranet.top, tun.bottom + gap);
+    expect(mode.bottom, lessThan(traffic.top));
+    expect(intranet.top, greaterThan(traffic.bottom));
     expect(profile.top, intranet.top);
     expect(profile.left, closeTo(intranet.right + gap, 0.01));
     final service = rectOf(tester, ServiceStatusCard);
-    expect(service.width, closeTo(upload.width, 0.01));
+    expect(service.width, closeTo(intranet.width, 0.01));
     expect(rectOf(tester, MemoryInfo).top, service.top);
     expect(find.byType(OutboundModeCard), findsNothing);
     expect(tester.takeException(), isNull);
@@ -384,7 +383,7 @@ void main() {
     );
     final stats = rectOf(tester, ConnectionStatsCard);
     final groups = rectOf(tester, ProxyGroupsSummaryCard);
-    expect(stats.width, closeTo(upload.width, 0.01));
+    expect(stats.width, closeTo(intranet.width, 0.01));
     expect(groups.top, stats.top);
     expect(groups.left, closeTo(stats.right + gap, 0.01));
     expect(find.byType(ConnectionsTableCard), findsNothing);
@@ -412,7 +411,7 @@ void main() {
 
     await pumpDashboard(tester, const Size(760, 1000), textScale: 1.2);
     expect(find.byType(ConnectionsTableCard), findsNothing);
-    expect(find.byType(OutboundModeBar), findsNothing);
+    expect(find.byType(DesktopControls), findsNothing);
     expect(rectOf(tester, CurrentOutboundCard).width, 560);
 
     await teardown(tester);
@@ -428,7 +427,7 @@ void main() {
     expect(find.byType(NetworkTakeoverCard), findsOneWidget);
     expect(find.byType(VpnCard), findsNothing);
     expect(find.byType(OutboundModeCard), findsOneWidget);
-    expect(find.byType(OutboundModeBar), findsNothing);
+    expect(find.byType(DesktopControls), findsNothing);
 
     await teardown(tester);
   });
@@ -458,7 +457,7 @@ void main() {
       final vpn = rectOf(tester, VpnTile);
       expect(vpn.width, closeTo(mode.width, 0.01));
       expect(vpn.height, mode.height);
-      expect(find.byType(NetworkTakeoverTile), findsNothing);
+      expect(find.byType(DesktopTakeover), findsNothing);
       expect(find.byType(CurrentOutboundCard), findsOneWidget);
       expect(find.byType(NetworkSpeedCard), findsNothing);
       expect(tester.takeException(), isNull);

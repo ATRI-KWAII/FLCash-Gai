@@ -12,6 +12,9 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/config/general.dart';
+import 'package:fl_clash/views/dashboard/style.dart';
+import 'package:fl_clash/views/dashboard/widgets/outbound_mode.dart';
+import 'package:fl_clash/views/dashboard/widgets/traffic.dart';
 import 'package:fl_clash/views/navigation.dart';
 import 'package:fl_clash/views/tools.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -67,6 +70,160 @@ void main() {
     navigationPort = navigation;
     addTearDown(() => navigationPort = null);
   });
+
+  Future<ProviderContainer> pumpDashboard(
+    WidgetTester tester, {
+    Size size = const Size(1240, 800),
+    double scale = 1,
+    Brightness brightness = Brightness.light,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final container = ProviderContainer(
+      overrides: [
+        profilesProvider.overrideWith(() => _HomeTestProfiles([])),
+        setupActionProvider.overrideWith(_ModeRecorder.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    globalState.container = container;
+    container.read(viewSizeProvider.notifier).value = size;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          includeNavigatorKey: false,
+          theme: ThemeData(brightness: brightness),
+          child: MediaQuery.withClampedTextScaling(
+            minScaleFactor: scale,
+            maxScaleFactor: scale,
+            child: const HomePage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    return container;
+  }
+
+  Finder control(String label) => find.descendant(
+    of: find.byType(DesktopControls),
+    matching: find.text(label),
+  );
+
+  Finder reading(String text) => find.descendant(
+    of: find.byType(DesktopTraffic),
+    matching: find.text(text),
+  );
+
+  testWidgets('desktop mode and takeover controls apply each action once', (
+    tester,
+  ) async {
+    final container = await pumpDashboard(tester);
+    final recorder =
+        container.read(setupActionProvider.notifier) as _ModeRecorder;
+    final proxyChanges = <bool>[];
+    final tunChanges = <bool>[];
+    container.listen(
+      networkSettingProvider.select((s) => s.systemProxy),
+      (_, value) => proxyChanges.add(value),
+    );
+    container.listen(
+      patchClashConfigProvider.select((s) => s.tun.enable),
+      (_, value) => tunChanges.add(value),
+    );
+
+    Focus.of(tester.element(control('Direct'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(container.read(patchClashConfigProvider).mode, Mode.direct);
+    await tester.tap(control('Direct'));
+    await tester.pump();
+    expect(recorder.requests, [Mode.direct]);
+
+    await tester.tap(control('System proxy'));
+    await tester.pump();
+    await tester.tap(control('TUN'));
+    await tester.pump();
+    expect(proxyChanges, [false]);
+    expect(tunChanges, [true]);
+    final switches = find.descendant(
+      of: find.byType(DesktopControls),
+      matching: find.byType(Switch),
+    );
+    await tester.tap(switches.first);
+    await tester.pump();
+    Focus.of(tester.element(control('TUN'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(proxyChanges, [false, true]);
+    expect(tunChanges, [true, false]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('desktop rates and independent trends keep controls in place', (
+    tester,
+  ) async {
+    final container = await pumpDashboard(tester);
+    final samples = container.read(trafficsProvider.notifier);
+    final bounds = tester.getRect(find.byType(DesktopControls));
+    expect(reading('No data'), findsNWidgets(2));
+    samples.addTraffic(const Traffic());
+    await tester.pump();
+    expect(reading('${dashboardTraffic(0)}/s'), findsNWidgets(2));
+
+    samples.addTraffic(const Traffic(down: 4096, up: 1024));
+    await tester.pump();
+    final down = reading('${dashboardTraffic(4096)}/s');
+    final up = reading('${dashboardTraffic(1024)}/s');
+    expect(tester.getCenter(down).dx, lessThan(tester.getCenter(up).dx));
+    expect(
+      tester.getCenter(reading('Download')).dx,
+      lessThan(tester.getCenter(reading('Upload')).dx),
+    );
+    final charts = tester.widgetList<LineChart>(
+      find.descendant(
+        of: find.byType(DesktopTraffic),
+        matching: find.byType(LineChart),
+      ),
+    );
+    expect(charts.map((chart) => chart.values), [
+      [0, 4096],
+      [0, 1024],
+    ]);
+    expect(tester.getRect(find.byType(DesktopControls)), bounds);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('narrow dark desktop fits large text and extreme rates', (
+    tester,
+  ) async {
+    final container = await pumpDashboard(
+      tester,
+      size: const Size(1000, 1000),
+      scale: 1.5,
+      brightness: Brightness.dark,
+    );
+    const peak = 1 << 55;
+    container
+        .read(trafficsProvider.notifier)
+        .addTraffic(const Traffic(down: peak, up: 1));
+    await tester.pump();
+    expect(control('System proxy'), findsOneWidget);
+    expect(control('TUN'), findsOneWidget);
+    expect(reading('${dashboardTraffic(peak)}/s'), findsOneWidget);
+    expect(reading('${dashboardTraffic(1)}/s'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('initial desktop layout does not animate mobile navigation out', (
     tester,
@@ -1781,6 +1938,16 @@ class _NavigationItems extends Notifier<List<NavigationItem>> {
   List<NavigationItem> build() => const [];
 
   void set(List<NavigationItem> items) => state = items;
+}
+
+class _ModeRecorder extends SetupAction {
+  final requests = <Mode>[];
+
+  @override
+  void changeMode(Mode mode) {
+    requests.add(mode);
+    super.changeMode(mode);
+  }
 }
 
 class _HomeTestProfiles extends Profiles {
