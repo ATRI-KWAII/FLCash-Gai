@@ -219,6 +219,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'the overview rechecks each shown service once and opens details',
+    (tester) async {
+      final asked = <String>[];
+      var available = false;
+      answer((params) {
+        asked.addAll(params.names);
+        return [
+          for (final name in params.names)
+            _item(
+              name,
+              available
+                  ? ServiceProbeStatus.available
+                  : ServiceProbeStatus.unsupportedRegion,
+            ),
+        ];
+      });
+      await tester.pumpWidget(
+        app(
+          width: 208,
+          density: DashboardDensity.compact,
+          body: const ServiceStatusCard(columns: 1, overview: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(asked, unorderedEquals(shownIds));
+      expect(find.text('2 issues'), findsOneWidget);
+      available = true;
+      asked.clear();
+      await tester.tap(find.byTooltip('Check all'));
+      await tester.pumpAndSettle();
+      expect(asked, unorderedEquals(shownIds));
+      expect(find.byType(ServiceStatusSheet), findsNothing);
+      expect(find.text('All available'), findsOneWidget);
+      await tester.tap(find.text('All available'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ServiceStatusSheet), findsOneWidget);
+      expect(asked, unorderedEquals(shownIds));
+    },
+  );
+
   Rect cellOf(WidgetTester tester, ServiceTarget target) => tester.getRect(
     find.descendant(of: tile(target), matching: find.byType(DashboardBlock)),
   );

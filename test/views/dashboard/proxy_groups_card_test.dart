@@ -3,15 +3,17 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
-import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/views/dashboard/widgets/proxy_groups.dart';
 import 'package:fl_clash/views/proxies/proxies.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/glyph_finders.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/test_profiles.dart';
 import '../../helpers/host_scaffold.dart';
@@ -102,6 +104,9 @@ void main() {
   testWidgets('without groups both cards say why', (tester) async {
     await pumpCard(tester);
     expect(find.text('No Proxy group yet'), findsOneWidget);
+    await tester.tap(find.text('Proxy group'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProxiesView), findsNothing);
 
     await pumpCard(tester, density: DashboardDensity.mobile);
     expect(find.text('No Proxy group yet'), findsOneWidget);
@@ -172,41 +177,34 @@ void main() {
     expect(find.text('Core is not running'), findsOneWidget);
   });
 
-  testWidgets('the desktop card counts the groups in a chip by its title and '
-      'lists each as a tile', (tester) async {
+  testWidgets('the desktop lists visible groups with their current selection', (
+    tester,
+  ) async {
     container.read(groupsProvider.notifier).value = [
       for (var index = 0; index < 6; index++)
         _group('G$index', ['N$index'], now: 'N$index'),
+      _group('Hidden', ['Private']).copyWith(hidden: true),
     ];
     await pumpCard(tester);
 
-    final count = find.descendant(
-      of: find.byTooltip('6 groups'),
-      matching: find.widgetWithText(DashboardChip, '6'),
-    );
-    expect(count, findsOneWidget);
-    final title = tester.getRect(find.text('Proxy group'));
-    expect(tester.getCenter(count).dy, moreOrLessEquals(title.center.dy));
-    expect(tester.getRect(count).left, moreOrLessEquals(title.right + 8));
+    expect(find.text('6'), findsOneWidget);
+    expect(name('Hidden'), findsNothing);
     for (var index = 0; index < 6; index++) {
-      expect(name('G$index'), findsWidgets);
-      expect(name('N$index'), findsOneWidget);
+      final group = tester.getCenter(name('G$index'));
+      final node = tester.getCenter(name('N$index'));
+      expect(group.dx, lessThan(node.dx));
+      expect(group.dy, closeTo(node.dy, 1));
     }
-    expect(find.text('+2'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('both cards draw icons whatever style the proxies page uses', (
+  testWidgets('both layouts keep icons regardless of the proxies page style', (
     tester,
   ) async {
     container.read(groupsProvider.notifier).value = [
       _group('G0', ['N0'], now: 'N0'),
       _group('G1', ['N1'], now: 'N1'),
     ];
-    final inTiles = find.descendant(
-      of: find.byType(DashboardBlock),
-      matching: find.byType(GroupMonogram),
-    );
 
     for (final style in ProxiesIconStyle.values) {
       container.read(proxiesStyleSettingProvider.notifier).value = container
@@ -214,7 +212,11 @@ void main() {
           .copyWith(iconStyle: style);
 
       await pumpCard(tester, height: 200);
-      expect(inTiles, findsNWidgets(2), reason: style.name);
+      expect(
+        find.byGlyph(AppGlyphs.connections),
+        findsNWidgets(2),
+        reason: style.name,
+      );
 
       await pumpCard(tester, density: DashboardDensity.mobile);
       expect(find.byType(GroupMonogram), findsNWidgets(2), reason: style.name);
@@ -222,21 +224,93 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a narrow card lists its tiles in one column', (tester) async {
-    container.read(groupsProvider.notifier).value = [
-      _group('G0', ['N0'], now: 'N0'),
-      _group('G1', ['N1'], now: 'N1'),
-    ];
-    await pumpCard(tester);
-    expect(tester.getTopLeft(name('N1')).dy, tester.getTopLeft(name('N0')).dy);
+  testWidgets(
+    'a long group list builds on demand and scrolls to the last row',
+    (tester) async {
+      container.read(groupsProvider.notifier).value = [
+        for (var index = 0; index < 100; index++)
+          _group('G$index', ['N$index'], now: 'N$index'),
+      ];
+      await pumpCard(tester, width: 300, height: 192);
 
-    await pumpCard(tester, width: 340);
-    expect(tester.getTopLeft(name('N1')).dx, tester.getTopLeft(name('N0')).dx);
-    expect(tester.takeException(), isNull);
+      expect(find.text('100'), findsOneWidget);
+      expect(name('N99'), findsNothing);
+      await tester.scrollUntilVisible(
+        name('N99'),
+        320,
+        scrollable: find.descendant(
+          of: find.byType(ProxyGroupsCard),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(name('N99').hitTestable(), findsOneWidget);
+      expect(find.text('Proxy group').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('the row follows the active pick over a saved preference', (
+    tester,
+  ) async {
+    container
+        .read(profilesProvider.notifier)
+        .updateProfile(
+          1,
+          (profile) => profile.copyWith(selectedMap: {'Auto': 'HK-01'}),
+        );
+    container.read(groupsProvider.notifier).value = [
+      _group('Auto', [
+        'HK-01',
+        'SG-01',
+      ], now: 'SG-01').copyWith(type: GroupType.URLTest),
+    ];
+    container.read(delayDataSourceProvider.notifier).value = {
+      _testUrl: {'HK-01': 88, 'SG-01': 48},
+    };
+    await pumpCard(tester);
+    expect(name('SG-01'), findsOneWidget);
+    expect(name('HK-01'), findsNothing);
+    expect(find.text('48 ms'), findsOneWidget);
+    expect(find.text('88 ms'), findsNothing);
+
+    container.read(groupsProvider.notifier).value = [
+      container.read(groupsProvider).single.copyWith(now: 'HK-01'),
+    ];
+    await tester.pump();
+    expect(name('HK-01'), findsOneWidget);
+    expect(find.text('88 ms'), findsOneWidget);
+    expect(find.text('48 ms'), findsNothing);
   });
 
-  testWidgets('a timed out selection is counted in the header, not on its '
-      'tile', (tester) async {
+  testWidgets('each delay distinguishes untested, pending and failed probes', (
+    tester,
+  ) async {
+    container.read(groupsProvider.notifier).value = [
+      _group('Auto', ['HK-01'], now: 'HK-01'),
+      _group('Media', ['JP-01'], now: 'JP-01'),
+      _group('Backup', ['UK-01'], now: 'UK-01'),
+      _group('Files', ['US-01'], now: 'US-01'),
+    ];
+    container.read(delayDataSourceProvider.notifier).value = {
+      _testUrl: {'HK-01': 48, 'JP-01': -1, 'UK-01': -2},
+    };
+    final pending = container.read(pendingDelayTestsProvider.notifier);
+    pending.apply(acquired: [delayTestKey(_testUrl, 'HK-01')]);
+    await pumpCard(tester);
+
+    expect(find.text('48 ms'), findsNothing);
+    expect(find.text('Loading…'), findsOneWidget);
+    expect(find.text('Timeout'), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
+    pending.clear();
+    await tester.pump();
+    expect(find.text('48 ms'), findsOneWidget);
+    expect(find.text('Loading…'), findsNothing);
+  });
+
+  testWidgets('the mobile summary retains its timeout count', (tester) async {
     container.read(groupsProvider.notifier).value = [
       _group('Auto', ['HK-01'], now: 'HK-01'),
       _group('Media', ['JP-01'], now: 'JP-01'),
@@ -244,13 +318,25 @@ void main() {
     container.read(delayDataSourceProvider.notifier).value = {
       _testUrl: {'HK-01': 48, 'JP-01': -1},
     };
-    await pumpCard(tester);
+    await pumpCard(tester, density: DashboardDensity.mobile);
 
     expect(find.text('48 ms'), findsNothing);
     expect(find.text('1 timed out'), findsOneWidget);
   });
 
-  testWidgets('a tile opens the sheet on its group', (tester) async {
+  testWidgets('the desktop header opens the full proxy list', (tester) async {
+    container.read(groupsProvider.notifier).value = [
+      _group('Auto', ['HK-01', 'SG-01'], now: 'HK-01'),
+    ];
+    await pumpCard(tester);
+
+    await tester.tap(find.text('Proxy group'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProxiesView), findsOneWidget);
+    expect(inSheet(name('SG-01')), findsOneWidget);
+  });
+
+  testWidgets('a row opens the sheet on its group', (tester) async {
     container.read(groupsProvider.notifier).value = [
       _group('Auto', ['HK-01']),
       _group('Media', ['JP-01', 'US-01'], now: 'JP-01'),
@@ -384,13 +470,27 @@ void main() {
     );
   });
 
-  testWidgets('long names never overflow a tile', (tester) async {
+  testWidgets('long names leave the delay and the whole name accessible', (
+    tester,
+  ) async {
+    const group = 'Streaming-Services-Regional-Unlock-Fallback';
+    const node = 'VPS-HongKong-Premium-Dedicated-Line-01-Backup-Route';
     container.read(groupsProvider.notifier).value = [
-      _group('Streaming-Services-Regional-Unlock-Fallback', [
-        'VPS-HongKong-Premium-Dedicated-Line-01-Backup-Route',
-      ], now: 'VPS-HongKong-Premium-Dedicated-Line-01-Backup-Route'),
+      _group(group, [node], now: node),
     ];
-    await pumpCard(tester);
+    container.read(delayDataSourceProvider.notifier).value = {
+      _testUrl: {node: 101},
+    };
+    await pumpCard(tester, width: 280, height: 190);
+    expect(find.text('101 ms'), findsOneWidget);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    for (final value in [group, node]) {
+      await mouse.moveTo(tester.getCenter(name(value)));
+      await tester.pump();
+      expect(find.byTooltip(value), findsOneWidget);
+    }
+    await mouse.removePointer();
     expect(tester.takeException(), isNull);
 
     await pumpCard(tester, density: DashboardDensity.mobile);

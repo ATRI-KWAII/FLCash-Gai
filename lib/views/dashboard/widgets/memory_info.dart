@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card.dart';
+import 'overview_item.dart';
 
 @immutable
 class MemorySnapshot {
@@ -87,8 +88,13 @@ Future<MemorySnapshot> _readSnapshot(WidgetRef ref) async {
 
 class MemoryInfo extends ConsumerStatefulWidget {
   final MemoryReader? memoryReader;
+  final bool overview;
 
-  const MemoryInfo({super.key, @visibleForTesting this.memoryReader});
+  const MemoryInfo({
+    super.key,
+    @visibleForTesting this.memoryReader,
+    this.overview = false,
+  });
 
   @override
   ConsumerState<MemoryInfo> createState() => _MemoryInfoState();
@@ -96,9 +102,7 @@ class MemoryInfo extends ConsumerStatefulWidget {
 
 class _MemoryInfoState extends ConsumerState<MemoryInfo>
     with WidgetsBindingObserver, ActivePollingMixin<MemoryInfo> {
-  final _memoryStateNotifier = ValueNotifier<MemorySnapshot>(
-    const MemorySnapshot(),
-  );
+  final _memoryStateNotifier = ValueNotifier<MemorySnapshot?>(null);
   var _detailOpen = false;
 
   @override
@@ -133,7 +137,7 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     await showSheet(
       context: context,
       builder: (_) => MemoryDetailSheet(
-        initial: _memoryStateNotifier.value,
+        initial: _memoryStateNotifier.value ?? const MemorySnapshot(),
         memoryReader: widget.memoryReader,
       ),
     );
@@ -147,12 +151,28 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    if (widget.overview) {
+      return OverviewItem(
+        glyph: AppGlyphs.memory,
+        title: appLocalizations.memoryUsage,
+        onPressed: _showDetail,
+        child: ValueListenableBuilder(
+          valueListenable: _memoryStateNotifier,
+          builder: (_, memory, _) => DashboardFitText(
+            memory == null ? '—' : dashboardTraffic(memory.total),
+            style: OverviewItem.valueStyle(context),
+          ),
+        ),
+      );
+    }
     final density = DashboardDensityScope.of(context);
     final mobile = !density.isDesktop;
     final summary = ValueListenableBuilder(
       valueListenable: _memoryStateNotifier,
-      builder: (_, memory, _) =>
-          _MemorySummary(memory: memory, density: density),
+      builder: (_, memory, _) => _MemorySummary(
+        memory: memory ?? const MemorySnapshot(),
+        density: density,
+      ),
     );
     return DashboardCard(
       semanticLabel: appLocalizations.memoryInfo,

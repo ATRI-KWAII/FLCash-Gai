@@ -110,7 +110,6 @@ abstract final class DashboardCorner {
   static const block = 20.0;
   static const mobileBlock = 22.0;
   static const tab = 16.0;
-  static const tableHeader = 12.0;
   static const badge = 14.0;
 }
 

@@ -90,6 +90,16 @@ class AppLocalizations {
     return Intl.message('Profile', name: 'profile', desc: '', args: []);
   }
 
+  /// `Current profile`
+  String get currentProfile {
+    return Intl.message(
+      'Current profile',
+      name: 'currentProfile',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Profiles`
   String get profiles {
     return Intl.message('Profiles', name: 'profiles', desc: '', args: []);
@@ -2904,6 +2914,16 @@ class AppLocalizations {
   /// `Memory info`
   String get memoryInfo {
     return Intl.message('Memory info', name: 'memoryInfo', desc: '', args: []);
+  }
+
+  /// `Memory usage`
+  String get memoryUsage {
+    return Intl.message(
+      'Memory usage',
+      name: 'memoryUsage',
+      desc: '',
+      args: [],
+    );
   }
 
   /// `Total`

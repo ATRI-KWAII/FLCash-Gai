@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'card.dart';
+import 'overview_item.dart';
 
 String _statusLabel(BuildContext context, ServiceProbeStatus status) {
   final localizations = context.appLocalizations;
@@ -117,9 +118,10 @@ class _ServiceView {
 }
 
 class ServiceStatusCard extends ConsumerStatefulWidget {
-  const ServiceStatusCard({super.key, this.columns = 2});
+  const ServiceStatusCard({super.key, this.columns = 2, this.overview = false});
 
   final int columns;
+  final bool overview;
 
   @override
   ConsumerState<ServiceStatusCard> createState() => _ServiceStatusCardState();
@@ -192,17 +194,49 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard>
     ];
     final problems = services.where((service) => service.abnormal).length;
     final verdict = problems > 0
-        ? DashboardChip(
-            label: appLocalizations.serviceAbnormalCount(problems),
-            tone: DashboardChipTone.warn,
-          )
-        : services.every((service) => service.check != null)
-        ? DashboardChip(
-            label: appLocalizations.serviceAllAvailable,
-            tone: DashboardChipTone.ok,
-          )
+        ? appLocalizations.serviceAbnormalCount(problems)
+        : services.isNotEmpty &&
+              services.every((service) => service.check != null)
+        ? appLocalizations.serviceAllAvailable
         : null;
     Future<void> openSheet() => showServiceStatusSheet(context);
+    final refresh = _CheckAllButton(
+      loading: shown.any(state.isLoading),
+      onPressed: () => _services.refresh(shown),
+    );
+    if (widget.overview) {
+      final status =
+          verdict ??
+          (services.any((service) => service.loading)
+              ? appLocalizations.loading
+              : appLocalizations.servicePending);
+      return OverviewItem(
+        glyph: AppGlyphs.status,
+        title: appLocalizations.serviceStatus,
+        onPressed: openSheet,
+        actions: [if (shown.isNotEmpty) refresh],
+        child: Semantics(
+          liveRegion: true,
+          child: Tooltip(
+            message: [
+              for (final service in services)
+                '${service.target.label} · ${service.statusOf(context).$1}',
+            ].join('\n'),
+            child: Text(
+              status,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.body
+                  .of(context)
+                  .toTabular
+                  .copyWith(
+                    color: problems > 0 ? context.colorScheme.warning : null,
+                  ),
+            ),
+          ),
+        ),
+      );
+    }
     final scale = DashboardDensityScope.scaleOf(context);
     final grid = _ServiceGrid(
       services: services,
@@ -229,18 +263,20 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard>
             title: appLocalizations.serviceStatus,
             chevron: mobile,
             trailing: [
-              if (!stacked) ?verdict,
+              if (!stacked && verdict != null)
+                DashboardChip(
+                  label: verdict,
+                  tone: problems > 0
+                      ? DashboardChipTone.warn
+                      : DashboardChipTone.ok,
+                ),
               if (!mobile)
                 Transform.translate(
                   offset: const Offset(8, 0),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (!stacked)
-                        _CheckAllButton(
-                          loading: shown.any(state.isLoading),
-                          onPressed: () => _services.refresh(shown),
-                        ),
+                      if (!stacked) refresh,
                       DashboardIconButton(
                         glyph: AppGlyphs.chevronForward,
                         tooltip: appLocalizations.serviceStatus,

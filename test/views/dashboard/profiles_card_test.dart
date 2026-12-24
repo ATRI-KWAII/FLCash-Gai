@@ -233,6 +233,50 @@ void main() {
     expect(find.byType(ProfileDetailSheet), findsNothing);
   });
 
+  testWidgets('a long overview name leaves update and switch actions usable', (
+    tester,
+  ) async {
+    final title = 'Primary' * 10;
+    setUpProfiles([
+      _profile(
+        1,
+        type: ProfileType.url,
+        info: const SubscriptionInfo(
+          upload: 0,
+          download: 95 * _gib,
+          total: 100 * _gib,
+        ),
+      ).copyWith(label: title),
+      _profile(2),
+    ]);
+    await pumpCard(
+      tester,
+      width: 192,
+      card: const SizedBox(height: 80, child: ProfilesCard(overview: true)),
+    );
+    expect(label(title), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Tooltip && widget.message == title,
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('95% used'), findsOneWidget);
+    expect(find.byTooltip('Update'), findsOneWidget);
+    await tester.tap(find.byTooltip('Switch profile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilesView), findsOneWidget);
+    expect(find.byType(ProfileDetailSheet), findsNothing);
+    await tester.tap(label('P2').last);
+    await tester.pumpAndSettle();
+    expect(container.read(currentProfileIdProvider), 2);
+    expect(find.byTooltip('Update'), findsNothing);
+    expect(
+      find.descendant(of: find.byType(ProfilesCard), matching: label('P2')),
+      findsOneWidget,
+    );
+  });
+
   Future<File> writeAppliedConfig(WidgetTester tester) async {
     final file = await tester.runAsync(() async {
       final file = File(await appPath.configFilePath);

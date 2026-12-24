@@ -104,6 +104,35 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'the overview waits for a memory sample and opens its breakdown',
+    (tester) async {
+      var reads = 0;
+      Future<MemorySnapshot> readMemory() async {
+        if (++reads == 1) throw StateError('unavailable');
+        return const MemorySnapshot(app: 75 << 20, coreTotal: 10 << 20);
+      }
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        TestApp(
+          wrapInProviderScope: true,
+          homeBuilder: _scaffoldBody,
+          child: MemoryInfo(overview: true, memoryReader: readMemory),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('—'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.text('85 MB'), findsOneWidget);
+      await tester.tap(find.text('85 MB'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MemoryDetailSheet), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('a phone MemoryInfo splits the total like the desktop one', (
     tester,
   ) async {

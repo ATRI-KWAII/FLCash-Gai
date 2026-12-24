@@ -1,5 +1,4 @@
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -40,30 +39,8 @@ class _ConnectionStatsCardState extends ConsumerState<ConnectionStatsCard>
       padding: const EdgeInsets.all(_inset),
       child: Row(
         children: [
-          _Stat(
-            feed: DashboardFeed.connections,
-            shape: shape,
-            count: ValueListenableBuilder(
-              valueListenable: connectionCount,
-              builder: (context, count, _) => _Count(count),
-            ),
-          ),
-          _Stat(
-            feed: DashboardFeed.requests,
-            shape: shape,
-            count: ThrottledCount(
-              provider: requestCountProvider,
-              builder: (_, count) => _Count(count),
-            ),
-          ),
-          _Stat(
-            feed: DashboardFeed.dns,
-            shape: shape,
-            count: ThrottledCount(
-              provider: dnsQueryCountProvider,
-              builder: (_, count) => _Count(count),
-            ),
-          ),
+          for (final feed in DashboardFeed.values)
+            _Stat(feed: feed, shape: shape, count: feedCount(feed, _Count.new)),
         ],
       ),
     );

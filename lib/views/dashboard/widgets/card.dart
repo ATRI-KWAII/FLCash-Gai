@@ -783,38 +783,6 @@ class DashboardSwitchRow extends StatelessWidget {
   }
 }
 
-/// The last [height] dp of a list that runs past its card fade out instead of
-/// showing a scroll bar.
-class DashboardFadeOut extends StatelessWidget {
-  const DashboardFadeOut({super.key, required this.child});
-
-  static const height = 44.0;
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) {
-        final stop = bounds.height <= 0
-            ? 1.0
-            : ((bounds.height - height) / bounds.height).clamp(0.0, 1.0);
-        return LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: const [Colors.black, Colors.black, Colors.transparent],
-          stops: [0, stop, 1],
-        ).createShader(bounds);
-      },
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: child,
-      ),
-    );
-  }
-}
-
 class DashboardIconButton extends StatelessWidget {
   const DashboardIconButton({
     super.key,

@@ -3,17 +3,15 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/dashboard.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
-import 'package:fl_clash/views/dashboard/widgets/card.dart';
+import 'package:fl_clash/views/dashboard/widgets/overview.dart';
 import 'package:fl_clash/views/dashboard/widgets/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../helpers/glyph_finders.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/test_profiles.dart';
 
@@ -116,19 +114,19 @@ void main() {
     expect(mode.width, current.width);
     expect(mode.contains(switches.center), isTrue);
     expect(traffic.top, greaterThan(mode.bottom));
-    expect(intranet.top, greaterThan(traffic.bottom));
-    expect(intranet.height, 176);
+    expect(intranet.top, traffic.bottom);
+    expect(intranet.height, 80);
     expect(profile.top, intranet.top);
-    expect(profile.left, closeTo(intranet.right + 16, 0.01));
-    expect(service.width, closeTo(intranet.width, 0.01));
+    expect(profile.left, greaterThan(intranet.right));
+    expect(service.width, closeTo(profile.width, 0.01));
     expect(
       tester.widget<ServiceStatusCard>(find.byType(ServiceStatusCard)).columns,
       1,
     );
     expect(memory.top, service.top);
-    expect(memory.left, closeTo(service.right + 16, 0.01));
+    expect(memory.left, greaterThan(service.right));
     expect(table.top, intranet.bottom + 16);
-    expect(table.width / groups.width, closeTo(1.5, 0.01));
+    expect(table.width, greaterThan(groups.width));
     expect(groups.top, table.top);
     expect(table.bottom, 1024 - 24);
     expect(scrollExtentOf(tester), 0);
@@ -138,39 +136,28 @@ void main() {
     await teardown(tester);
   });
 
-  testWidgets('the table lines its text up with the column and its head with '
-      'the group tiles', (tester) async {
+  testWidgets('both detail lists align with each other and the overview', (
+    tester,
+  ) async {
     seedGroups(10);
     for (final size in const [Size(1220, 1024), Size(1000, 1050)]) {
       await pumpDashboard(tester, size);
-
-      final head = tester.getRect(
-        find
-            .ancestor(
-              of: find.text('Source'),
-              matching: find.byType(DecoratedBox),
-            )
-            .first,
-      );
-      final tile = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(ProxyGroupsCard),
-              matching: find.byType(DashboardBlock),
-            )
-            .first,
-      );
-      expect(tile.top, closeTo(head.top, 0.01));
+      final overview = rectOf(tester, DashboardOverview);
+      final connections = rectOf(tester, ConnectionsTableCard);
+      final groups = rectOf(tester, ProxyGroupsCard);
+      expect(connections.left, closeTo(overview.left, 0.01));
+      expect(groups.right, closeTo(overview.right, 0.01));
+      expect(connections.right, lessThan(groups.left));
       expect(
-        tester.getTopLeft(find.text('Source')).dx,
-        closeTo(tester.getTopLeft(find.byGlyph(AppGlyphs.status)).dx, 0.01),
+        tester.getCenter(find.text('Live connections')).dy,
+        closeTo(tester.getCenter(find.text('Proxy group')).dy, 0.01),
       );
-
+      expect(find.text('G0', findRichText: true), findsOneWidget);
       await teardown(tester);
     }
   });
 
-  testWidgets('a wide window pairs the services beside the memory card', (
+  testWidgets('a wide window keeps all four service probes active', (
     tester,
   ) async {
     await pumpDashboard(tester, const Size(1440, 900));
@@ -178,13 +165,13 @@ void main() {
     final intranet = rectOf(tester, IntranetIpCard);
     final service = rectOf(tester, ServiceStatusCard);
     final memory = rectOf(tester, MemoryInfo);
-    expect(service.width, closeTo(intranet.width, 0.01));
+    expect(service.top, intranet.top);
     expect(
       tester.widget<ServiceStatusCard>(find.byType(ServiceStatusCard)).columns,
       2,
     );
     expect(memory.top, service.top);
-    expect(memory.left, closeTo(service.right + 16, 0.01));
+    expect(memory.left, greaterThan(service.right));
     expect(memory.right, closeTo(rectOf(tester, DesktopTraffic).right, 0.01));
     expect(tester.takeException(), isNull);
 
@@ -200,7 +187,7 @@ void main() {
     );
     expect(rectOf(tester, CurrentOutboundCard).height, 176);
     expect(rectOf(tester, IntranetIpCard).top, rectOf(tester, MemoryInfo).top);
-    expect(find.byType(ConnectionStatsCard), findsOneWidget);
+    expect(find.byType(ConnectionsTableCard), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await teardown(tester);
@@ -216,8 +203,8 @@ void main() {
       rectOf(tester, DesktopControls).bottom,
       lessThan(rectOf(tester, DesktopTraffic).top),
     );
-    expect(rectOf(tester, IntranetIpCard).height, 152);
-    expect(scrollExtentOf(tester), greaterThan(0));
+    expect(rectOf(tester, IntranetIpCard).height, 80);
+    expect(scrollExtentOf(tester), 0);
     expect(tester.takeException(), isNull);
 
     await teardown(tester);
@@ -226,7 +213,7 @@ void main() {
   testWidgets('a window too short for the tables gives their height to the '
       'summaries, with no list left to scroll inside the page', (tester) async {
     seedGroups(12);
-    await pumpDashboard(tester, const Size(1220, 810));
+    await pumpDashboard(tester, const Size(1220, 708));
 
     final current = rectOf(tester, CurrentOutboundCard);
     final stats = rectOf(tester, ConnectionStatsCard);
@@ -234,7 +221,7 @@ void main() {
     expect(find.byType(ConnectionsTableCard), findsNothing);
     expect(find.byType(ProxyGroupsCard), findsNothing);
     expect(stats.height, greaterThan(112));
-    expect(stats.bottom, 810 - 24);
+    expect(stats.bottom, 708 - 12);
     expect(stats.width * 2 + 16, closeTo(current.width, 0.01));
     expect(groups.top, stats.top);
     expect(find.text('12 groups', findRichText: true), findsOneWidget);
@@ -252,7 +239,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(rectOf(tester, ConnectionStatsCard).height, 112);
+    expect(rectOf(tester, ConnectionStatsCard).height, closeTo(112, 1));
     expect(scrollExtentOf(tester), greaterThan(0));
     expect(find.byType(Scrollable), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -262,16 +249,11 @@ void main() {
 
   testWidgets('the tables take the bottom row once it holds a few '
       'connections', (tester) async {
-    await pumpDashboard(tester, const Size(924, 950));
+    await pumpDashboard(tester, const Size(924, 818));
 
     final table = rectOf(tester, ConnectionsTableCard);
     expect(table.height, lessThan(240));
-    expect(
-      table.height,
-      greaterThanOrEqualTo(
-        connectionsTableMinHeight(DashboardDensity.compact, 1),
-      ),
-    );
+    expect(table.height, greaterThanOrEqualTo(connectionsTableMinHeight(1)));
     expect(find.byType(ConnectionStatsCard), findsNothing);
     expect(tester.takeException(), isNull);
 
@@ -285,7 +267,7 @@ void main() {
 
     final current = rectOf(tester, CurrentOutboundCard);
     final memory = rectOf(tester, MemoryInfo);
-    expect(memory.width, 440);
+    expect(current.width, 4 * 440 + 3 * 16);
     expect(current.left, closeTo(2560 - memory.right, 0.01));
     expect(rectOf(tester, ConnectionsTableCard).bottom, 1440 - 24);
     expect(tester.takeException(), isNull);
@@ -367,9 +349,9 @@ void main() {
     expect(current.width, traffic.width);
     expect(mode.width, current.width);
     expect(mode.bottom, lessThan(traffic.top));
-    expect(intranet.top, greaterThan(traffic.bottom));
+    expect(intranet.top, traffic.bottom);
     expect(profile.top, intranet.top);
-    expect(profile.left, closeTo(intranet.right + gap, 0.01));
+    expect(profile.left, greaterThan(intranet.right));
     final service = rectOf(tester, ServiceStatusCard);
     expect(service.width, closeTo(intranet.width, 0.01));
     expect(rectOf(tester, MemoryInfo).top, service.top);
@@ -383,7 +365,7 @@ void main() {
     );
     final stats = rectOf(tester, ConnectionStatsCard);
     final groups = rectOf(tester, ProxyGroupsSummaryCard);
-    expect(stats.width, closeTo(intranet.width, 0.01));
+    expect(stats.width * 2 + gap, closeTo(current.width, 0.01));
     expect(groups.top, stats.top);
     expect(groups.left, closeTo(stats.right + gap, 0.01));
     expect(find.byType(ConnectionsTableCard), findsNothing);

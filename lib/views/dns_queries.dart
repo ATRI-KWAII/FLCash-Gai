@@ -230,7 +230,7 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
   }
 }
 
-void _showDnsQueryDetail(BuildContext context, DnsQuery dnsQuery) {
+void showDnsQueryDetail(BuildContext context, DnsQuery dnsQuery) {
   showSheet<void>(
     context: context,
     builder: (_) {
@@ -363,7 +363,7 @@ class _DnsQueryTableRow extends StatelessWidget {
     return RecordTableRow(
       table: table,
       striped: striped,
-      onTap: () => _showDnsQueryDetail(context, dnsQuery),
+      onTap: () => showDnsQueryDetail(context, dnsQuery),
       cells: table.cellsOf(context, dnsQuery),
     );
   }
@@ -380,7 +380,7 @@ class DnsQueryItem extends StatelessWidget {
     final tone = dnsQuery.isFailed ? RecordTone.error : RecordTone.neutral;
     final summary = dnsQuery.summary;
     return RecordListItem(
-      onTap: () => _showDnsQueryDetail(context, dnsQuery),
+      onTap: () => showDnsQueryDetail(context, dnsQuery),
       header: RecordHeader(
         trailing: Text('${dnsQuery.delay} ms'),
         children: [

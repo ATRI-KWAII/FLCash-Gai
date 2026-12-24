@@ -15,6 +15,7 @@ import 'layout.dart';
 import 'style.dart';
 import 'widget_registry.dart';
 import 'widgets/core_status_button.dart';
+import 'widgets/overview.dart';
 import 'widgets/widgets.dart';
 
 // Narrower columns leave a pair of service cells too tight for a status, so
@@ -134,12 +135,12 @@ class _DesktopDashboard extends StatelessWidget {
       wide ? 48 : 16,
       context.contentTopPadding,
       wide ? 48 : 24,
-      24 + MediaQuery.paddingOf(context).bottom,
+      (compact && desktop ? 12 : 24) + MediaQuery.paddingOf(context).bottom,
     );
     final topHeight = (compact ? 176 : 208) * scale;
     final controlHeight = (compact ? 56 : 64) * scale;
     final middleHeight = (compact ? 152 : 176) * scale;
-    final tablesHeight = connectionsTableMinHeight(density, scale);
+    final tablesHeight = connectionsTableMinHeight(scale);
     final summaryHeight = (compact ? 112 : 120) * scale;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -170,20 +171,22 @@ class _DesktopDashboard extends StatelessWidget {
           (half, const ConnectionStatsCard()),
           (half, const ProxyGroupsSummaryCard()),
         ]);
+        final serviceColumns =
+            columns == 2 || column >= _servicePairColumnMin * scale ? 2 : 1;
         final rows = [
           if (desktop) ...[
             sized(
               topHeight,
               const RepaintBoundary(child: CurrentOutboundCard()),
             ),
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Divider(height: 1),
-                RepaintBoundary(child: DesktopControls()),
-                Divider(height: 1),
-                RepaintBoundary(child: DesktopTraffic()),
-                Divider(height: 1),
+                const Divider(height: 1),
+                const RepaintBoundary(child: DesktopControls()),
+                const Divider(height: 1),
+                const RepaintBoundary(child: DesktopTraffic()),
+                DashboardOverview(serviceColumns: serviceColumns),
               ],
             ),
           ] else if (columns == 2) ...[
@@ -217,7 +220,7 @@ class _DesktopDashboard extends StatelessWidget {
               row(const [(2, OutboundModeBar()), (2, VpnTile())]),
             ),
           ],
-          if (columns == 2) ...[
+          if (!desktop && columns == 2) ...[
             sized(
               middleHeight,
               row(const [(1, IntranetIpCard()), (1, ProfilesCard())]),
@@ -226,18 +229,13 @@ class _DesktopDashboard extends StatelessWidget {
               middleHeight,
               row(const [(1, ServiceStatusCard()), (1, MemoryInfo())]),
             ),
-          ] else
+          ] else if (!desktop)
             sized(
               middleHeight,
               row([
                 (1, const IntranetIpCard()),
                 (1, const ProfilesCard()),
-                (
-                  1,
-                  ServiceStatusCard(
-                    columns: column >= _servicePairColumnMin * scale ? 2 : 1,
-                  ),
-                ),
+                (1, ServiceStatusCard(columns: serviceColumns)),
                 (1, const MemoryInfo()),
               ]),
             ),
@@ -247,7 +245,7 @@ class _DesktopDashboard extends StatelessWidget {
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: padding.copyWith(bottom: gap),
+                padding: padding.copyWith(bottom: compact && desktop ? 8 : gap),
                 child: Column(spacing: gap, children: rows),
               ),
             ),
@@ -265,26 +263,7 @@ class _DesktopDashboard extends StatelessWidget {
                       columns == 2
                           ? summaryHeight
                           : math.max(summaryHeight, remaining),
-                      tablesFit
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: gap,
-                              children: const [
-                                Expanded(
-                                  flex: 3,
-                                  child: RepaintBoundary(
-                                    child: ConnectionsTableCard(),
-                                  ),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: RepaintBoundary(
-                                    child: ProxyGroupsCard(),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : summaries,
+                      tablesFit ? _DashboardDetails(wide: wide) : summaries,
                     ),
                   ),
                 );
@@ -293,6 +272,28 @@ class _DesktopDashboard extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _DashboardDetails extends StatelessWidget {
+  const _DashboardDetails({required this.wide});
+
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: wide ? 38 : 20,
+      children: const [
+        Expanded(
+          flex: 58,
+          child: RepaintBoundary(child: ConnectionsTableCard()),
+        ),
+        RotatedBox(quarterTurns: 1, child: Divider(height: 0)),
+        Expanded(flex: 42, child: RepaintBoundary(child: ProxyGroupsCard())),
+      ],
     );
   }
 }

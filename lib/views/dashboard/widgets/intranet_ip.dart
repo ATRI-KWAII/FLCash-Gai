@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 
 import 'card.dart';
+import 'overview_item.dart';
 
 Future<void> copyToClipboard(BuildContext context, String text) async {
   await Clipboard.setData(ClipboardData(text: text));
@@ -28,7 +29,9 @@ typedef _LanRowMetrics = ({
 });
 
 class IntranetIpCard extends ConsumerWidget {
-  const IntranetIpCard({super.key});
+  const IntranetIpCard({super.key, this.overview = false});
+
+  final bool overview;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -44,6 +47,71 @@ class IntranetIpCard extends ConsumerWidget {
     final port = ref.watch(
       patchClashConfigProvider.select((state) => state.mixedPort),
     );
+    final hideIp = ref.watch(
+      appSettingProvider.select((state) => state.hideIp),
+    );
+    final address = localIp == null || localIp.isEmpty
+        ? null
+        : allowLan
+        ? '$localIp:$port'
+        : localIp;
+    final copy = DashboardIconButton(
+      glyph: AppGlyphs.copy,
+      tooltip: appLocalizations.copy,
+      onPressed: address == null
+          ? null
+          : () => copyToClipboard(context, address),
+    );
+    void change(bool value) => ref
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(allowLan: value));
+    Widget value(TextStyle style) => switch (localIp) {
+      null => SkeletonText(width: 120, style: style),
+      '' => Text(
+        appLocalizations.noNetwork,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style.copyWith(color: colorScheme.onSurfaceVariant),
+      ),
+      final ip => DashboardFitText(hideIp ? '*****' : ip, style: style),
+    };
+    final lanStatus = allowLan
+        ? appLocalizations.portValue(port)
+        : appLocalizations.disabled;
+    if (overview) {
+      return OverviewItem(
+        glyph: AppGlyphs.devices,
+        title: appLocalizations.intranetIP,
+        actions: [
+          copy,
+          const SizedBox(width: 8),
+          Tooltip(
+            message: '${appLocalizations.allowLan} · $lanStatus',
+            child: Row(
+              spacing: 6,
+              children: [
+                GlyphIcon(
+                  allowLan ? AppGlyphs.wifi : AppGlyphs.wifiOff,
+                  color: colorScheme.onSurfaceVariant,
+                  size: 16,
+                ),
+                SizedBox(
+                  height: 24,
+                  child: FittedBox(
+                    child: DashboardSwitch(
+                      value: allowLan,
+                      onChanged: change,
+                      semanticLabel: appLocalizations.allowLan,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: value(OverviewItem.valueStyle(context)),
+      );
+    }
     final figure = mobile
         ? (style: AppTextStyle.title1, top: 12.0)
         : density.isCompact
@@ -66,14 +134,6 @@ class IntranetIpCard extends ConsumerWidget {
       context,
       figure.style,
     ).copyWith(letterSpacing: 0);
-    final address = localIp == null || localIp.isEmpty
-        ? null
-        : allowLan
-        ? '$localIp:$port'
-        : localIp;
-    void change(bool value) => ref
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(allowLan: value));
     return DashboardCard(
       semanticLabel: appLocalizations.intranetIP,
       child: Column(
@@ -84,16 +144,7 @@ class IntranetIpCard extends ConsumerWidget {
             glyph: AppGlyphs.devices,
             title: appLocalizations.intranetIP,
             trailing: [
-              Transform.translate(
-                offset: const Offset(8, 0),
-                child: DashboardIconButton(
-                  glyph: AppGlyphs.copy,
-                  tooltip: appLocalizations.copy,
-                  onPressed: address == null
-                      ? null
-                      : () => copyToClipboard(context, address),
-                ),
-              ),
+              Transform.translate(offset: const Offset(8, 0), child: copy),
             ],
           ),
           SizedBox(height: figure.top),
@@ -101,16 +152,7 @@ class IntranetIpCard extends ConsumerWidget {
             height: figure.style.leading * scale,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: switch (localIp) {
-                null => SkeletonText(width: 120, style: style),
-                '' => Text(
-                  appLocalizations.noNetwork,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style.copyWith(color: colorScheme.onSurfaceVariant),
-                ),
-                final ip => DashboardFitText(ip, style: style),
-              },
+              child: value(style),
             ),
           ),
           if (mobile) const SizedBox(height: 14) else const Spacer(),
@@ -127,9 +169,7 @@ class IntranetIpCard extends ConsumerWidget {
               return DashboardSwitchRow(
                 glyph: AppGlyphs.wifi,
                 title: title,
-                subtitle: allowLan
-                    ? appLocalizations.portValue(port)
-                    : appLocalizations.disabled,
+                subtitle: lanStatus,
                 value: allowLan,
                 iconSize: row.icon,
                 padding: showIcon

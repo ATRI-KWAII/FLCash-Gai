@@ -27,6 +27,7 @@ void main() {
   Future<void> pumpCard(
     WidgetTester tester, {
     DashboardDensity density = DashboardDensity.compact,
+    bool overview = false,
   }) async {
     final desktop = density.isDesktop;
     await tester.pumpWidget(
@@ -39,11 +40,15 @@ void main() {
               alignment: Alignment.topLeft,
               child: SizedBox(
                 width: desktop ? 208 : 380,
-                height: desktop ? 152 : null,
+                height: overview
+                    ? 80
+                    : desktop
+                    ? 152
+                    : null,
                 child: DashboardDensityScope(
                   density: density,
                   scale: 1,
-                  child: const IntranetIpCard(),
+                  child: IntranetIpCard(overview: overview),
                 ),
               ),
             ),
@@ -53,6 +58,33 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('the overview masks the LAN address and keeps sharing usable', (
+    tester,
+  ) async {
+    await pumpCard(tester, overview: true);
+    expect(find.text('192.168.1.23'), findsOneWidget);
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(hideIp: true));
+    await tester.pump();
+    expect(find.text('*****'), findsOneWidget);
+    expect(find.textContaining('192.168.1.23'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('192.168.1.23')), findsNothing);
+    expect(find.byTooltip('192.168.1.23'), findsNothing);
+    await tester.tap(find.byType(DashboardSwitch));
+    await tester.pumpAndSettle();
+    expect(container.read(patchClashConfigProvider).allowLan, isTrue);
+    expect(find.byTooltip('Allow LAN · Port 7890'), findsOneWidget);
+    expect(find.byTooltip('Copy'), findsOneWidget);
+    container.read(localIpProvider.notifier).update((_) => '');
+    await tester.pump();
+    expect(find.text('No network'), findsOneWidget);
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+      isNull,
+    );
+  });
 
   testWidgets('the switch lets the network proxy through this device', (
     tester,

@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card.dart';
+import 'overview_item.dart';
 import 'profile_detail.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -65,7 +66,9 @@ String _sourceOf(BuildContext context, ProfileType type) => switch (type) {
 };
 
 class ProfilesCard extends ConsumerWidget {
-  const ProfilesCard({super.key});
+  const ProfilesCard({super.key, this.overview = false});
+
+  final bool overview;
 
   static const _soonDays = 7;
 
@@ -79,8 +82,55 @@ class ProfilesCard extends ConsumerWidget {
     final switchable = ref.watch(
       profilesProvider.select((profiles) => profiles.length > 1),
     );
+    final sync = profile != null && profile.type == ProfileType.url
+        ? _SyncButton(profile: profile)
+        : null;
+    final switchProfile = profile != null && switchable
+        ? DashboardIconButton(
+            glyph: AppGlyphs.swap,
+            tooltip: appLocalizations.switchProfile,
+            onPressed: () => showProfilesSheet(context),
+          )
+        : null;
+    final title = profile?.realLabel ?? appLocalizations.addProfile;
     final usage = _usageOf(profile);
     final expiry = _expiryOf(profile);
+    if (overview) {
+      final warnings = [
+        if (expiry != null && _daysLeft(expiry) <= _soonDays)
+          _expiryText(context, expiry),
+        if (usage != null && usage.share >= _nearlyUsedShare)
+          '${_percentOf(usage.share)} ${appLocalizations.usedShort}',
+      ];
+      return OverviewItem(
+        glyph: AppGlyphs.profiles,
+        title: appLocalizations.currentProfile,
+        onPressed: () => _openProfile(context, profile),
+        actions: [
+          if (warnings.isNotEmpty)
+            Tooltip(
+              message: warnings.join('\n'),
+              child: GlyphIcon(
+                AppGlyphs.warning,
+                size: 16,
+                color: context.colorScheme.warning,
+              ),
+            ),
+          ?sync,
+          ?switchProfile,
+        ],
+        child: Tooltip(
+          message: title,
+          excludeFromSemantics: true,
+          child: EmojiText(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.body.of(context),
+          ),
+        ),
+      );
+    }
     final updatedAt = profile?.lastUpdateDate;
     final label = DashboardText.label(context);
     final figure = mobile
@@ -108,28 +158,18 @@ class ProfilesCard extends ConsumerWidget {
       (final text?, null) => Text(text, maxLines: 1, style: label),
       _ => null,
     };
-    final sync = profile != null && profile.type == ProfileType.url
-        ? _SyncButton(profile: profile)
-        : null;
     final nameRow = Row(
       children: [
         Flexible(
           child: EmojiText(
-            profile?.realLabel ?? appLocalizations.addProfile,
+            title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: name.of(context, emphasized: true),
           ),
         ),
-        if (profile != null && switchable)
-          SizedBox(
-            height: name.leading,
-            child: DashboardIconButton(
-              glyph: AppGlyphs.swap,
-              tooltip: appLocalizations.switchProfile,
-              onPressed: () => showProfilesSheet(context),
-            ),
-          ),
+        if (switchProfile != null)
+          SizedBox(height: name.leading, child: switchProfile),
       ],
     );
     return DashboardCard(
