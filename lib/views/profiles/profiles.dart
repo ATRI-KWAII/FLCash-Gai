@@ -135,7 +135,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
               profiles: state.profiles,
               currentProfileId: state.currentProfileId,
               spacing: spacing,
-              revealsSelected: !picker,
+              picker: picker,
             ),
           ),
         );
@@ -149,13 +149,13 @@ class _ProfilesGrid extends ConsumerStatefulWidget {
     required this.profiles,
     required this.currentProfileId,
     required this.spacing,
-    required this.revealsSelected,
+    required this.picker,
   });
 
   final List<Profile> profiles;
   final int? currentProfileId;
   final double spacing;
-  final bool revealsSelected;
+  final bool picker;
 
   @override
   ConsumerState<_ProfilesGrid> createState() => _ProfilesGridState();
@@ -176,9 +176,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_revealed ||
-        !widget.revealsSelected ||
-        !PageActivityScope.isActiveOf(context)) {
+    if (_revealed || widget.picker || !PageActivityScope.isActiveOf(context)) {
       return;
     }
     _revealed = true;
@@ -235,6 +233,8 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
   @override
   Widget build(BuildContext context) {
     final profiles = widget.profiles;
+    final desktop =
+        isDesktopPlatform && !widget.picker && !ViewScope.isMobileOf(context);
     return WidthBuilder(
       builder: (_, width) {
         return GridView.builder(
@@ -252,6 +252,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
             final profile = profiles[index];
             return ProfileItem(
               key: ValueKey(profile.id),
+              desktop: desktop,
               profile: profile,
               groupValue: widget.currentProfileId,
               onChanged: (profileId) {
@@ -266,12 +267,14 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
 }
 
 class ProfileItem extends ConsumerWidget {
+  final bool desktop;
   final Profile profile;
   final int? groupValue;
   final void Function(int? value) onChanged;
 
   const ProfileItem({
     super.key,
+    this.desktop = false,
     required this.profile,
     required this.groupValue,
     required this.onChanged,
@@ -339,7 +342,11 @@ class ProfileItem extends ConsumerWidget {
     };
   }
 
-  Widget _buildTrailing(BuildContext context, {required bool isUpdating}) {
+  Widget _buildUpdateStatus(
+    BuildContext context, {
+    required bool isUpdating,
+    required TextStyle style,
+  }) {
     return AnimatedSwitcher(
       duration: context.motionDuration(commonDuration),
       layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -347,11 +354,14 @@ class ProfileItem extends ConsumerWidget {
         children: [...previousChildren, ?currentChild],
       ),
       child: isUpdating
-          ? const ActivityIndicator(key: ValueKey('updating'), size: 24)
+          ? ActivityIndicator(
+              key: const ValueKey('updating'),
+              size: desktop ? 16.mAp(context) : 24,
+            )
           : LastUpdateTimeText(
               key: const ValueKey('lastUpdate'),
               lastUpdateDate: profile.lastUpdateDate,
-              style: AppTextStyle.footnote.of(context).toLighter,
+              style: style,
               compact: true,
             ),
     );
@@ -500,11 +510,28 @@ class ProfileItem extends ConsumerWidget {
     final isUpdating = ref.watch(isUpdatingProvider(profile.updatingKey));
     final subscriptionInfo = _subscriptionInfo;
     final isSelected = profile.id == groupValue;
+    final detailStyle = desktop
+        ? context.listCaptionStyle.toTabular
+        : AppTextStyle.footnote.of(context).toLighter;
+    final update = profile.type == ProfileType.custom
+        ? null
+        : _buildUpdateStatus(
+            context,
+            isUpdating: isUpdating,
+            style: detailStyle,
+          );
+    final trailing = [
+      if (update == null)
+        _GroupsCountChip(profileId: profile.id, desktop: desktop)
+      else if (!desktop)
+        update,
+      if (isSelected) const SelectionBadge(size: 24),
+    ];
     return ContextMenuRegion(
       menuItems: isUpdating ? null : _menuItems(context, ref),
       child: Card(
         enterActionsOnRight: true,
-        radius: AppCorner.xl,
+        radius: desktop ? AppCorner.md : AppCorner.xl,
         isSelected: isSelected,
         onPressed: () {
           onChanged(profile.id);
@@ -513,21 +540,19 @@ class ProfileItem extends ConsumerWidget {
           key: Key(profile.id.toString()),
           minTileHeight: _profileItemHeight,
           minVerticalPadding: listRowVerticalPadding,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              if (profile.type == ProfileType.custom)
-                _GroupsCountChip(profileId: profile.id)
-              else
-                _buildTrailing(context, isUpdating: isUpdating),
-              if (isSelected) const SelectionBadge(size: 24),
-            ],
-          ),
+          trailing: trailing.isEmpty
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: trailing,
+                ),
           title: _ProfileCardTitle(
             profile: profile,
             expire: subscriptionInfo?.expireDate,
             subtitle: _subtitle(context),
+            detailStyle: detailStyle,
+            update: desktop ? update : null,
           ),
         ),
       ),
@@ -540,14 +565,24 @@ class _ProfileCardTitle extends StatelessWidget {
     required this.profile,
     required this.expire,
     required this.subtitle,
+    required this.detailStyle,
+    required this.update,
   });
 
   final Profile profile;
   final DateTime? expire;
   final String subtitle;
+  final TextStyle detailStyle;
+  final Widget? update;
 
   @override
   Widget build(BuildContext context) {
+    final detail = Text(
+      subtitle,
+      style: detailStyle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -558,12 +593,16 @@ class _ProfileCardTitle extends StatelessWidget {
           style: AppTextStyle.headline.of(context),
         ),
         const SizedBox(height: _infoGap),
-        Text(
-          subtitle,
-          style: AppTextStyle.footnote.of(context).toLighter,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        if (update case final status?)
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(child: detail),
+              status,
+            ],
+          )
+        else
+          detail,
       ],
     );
   }
@@ -571,9 +610,10 @@ class _ProfileCardTitle extends StatelessWidget {
 
 /// Square-cornered so a lone digit never reads as a second [SelectionBadge].
 class _GroupsCountChip extends ConsumerWidget {
-  const _GroupsCountChip({required this.profileId});
+  const _GroupsCountChip({required this.profileId, required this.desktop});
 
   final int profileId;
+  final bool desktop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -586,8 +626,12 @@ class _GroupsCountChip extends ConsumerWidget {
       message: context.appLocalizations.proxyGroupsCount(count, count.compact),
       child: TonalChip(
         label: count.compact,
-        color: colorScheme.primary.opacity15,
-        foregroundColor: colorScheme.primary,
+        color: desktop
+            ? context.raisedSurfaceLevel.colorOf(colorScheme)
+            : colorScheme.primary.opacity15,
+        foregroundColor: desktop
+            ? colorScheme.onSurfaceVariant
+            : colorScheme.primary,
       ),
     );
   }
