@@ -32,7 +32,7 @@ const _minRows = 3;
 
 double connectionsTableMinHeight(double scale) =>
     (DashboardDetailHeader.height +
-        DashboardDetailHeader.maxRowHeight * _minRows) *
+        DashboardDetailHeader.preferredRowHeight * _minRows) *
     scale;
 
 enum DashboardFeed {
@@ -331,13 +331,15 @@ class _ConnectionsTableCardState extends ConsumerState<ConnectionsTableCard>
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth / scale;
-        final rowHeight = DashboardDetailHeader.rowHeight(
-          constraints.maxHeight - DashboardDetailHeader.height * scale,
-          scale,
-        );
         final wide = width >= _wideTableWidth;
         final live = _feed == DashboardFeed.connections;
         final preview = live && !wide && !_expanded;
+        final headers =
+            DashboardDetailHeader.height + (preview ? 0 : _headerHeight);
+        final rowHeight = DashboardDetailHeader.rowHeight(
+          constraints.maxHeight - headers * scale,
+          scale,
+        );
         final actions = ConstrainedBox(
           constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.56),
           child: Row(
@@ -642,16 +644,16 @@ class _Source extends StatelessWidget {
   }
 }
 
-class _Exit extends StatelessWidget {
+class _Exit extends ConsumerWidget {
   const _Exit(this.info);
 
   final TrackerInfo info;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final exit = info.chains.firstOrNull ?? '';
     return EmojiText(
-      exit.isEmpty ? '—' : exit,
+      exit.isEmpty ? '—' : dashboardNodeLabel(ref, exit),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: isBuiltinOutbound(exit) ? _muted(context) : null,

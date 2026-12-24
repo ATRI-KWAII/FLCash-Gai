@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/shapes/shapes.dart';
 
 import 'card.dart';
+import 'current_outbound.dart';
 import 'detail_header.dart';
 
 const _stackedIcons = 4;
@@ -379,12 +380,12 @@ class _GroupRow extends ConsumerWidget {
               quarterTurns: 2,
               child: GlyphIcon(AppGlyphs.connections, size: 16 * scale),
             ),
-            Expanded(child: _name(group.name, style)),
+            Expanded(child: _name(dashboardNodeLabel(ref, group.name), style)),
             Expanded(
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: _name(
-                  selected.isEmpty ? '—' : selected,
+                  selected.isEmpty ? '—' : dashboardNodeLabel(ref, selected),
                   style.copyWith(color: secondary),
                 ),
               ),

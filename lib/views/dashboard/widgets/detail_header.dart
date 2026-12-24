@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
@@ -15,10 +17,12 @@ class DashboardDetailHeader extends StatelessWidget {
   });
 
   static const height = 40.0;
-  static const maxRowHeight = 38.0;
+  static const preferredRowHeight = 38.0;
 
-  static double rowHeight(double available, double scale) =>
-      (available / 4).clamp(30 * scale, maxRowHeight * scale);
+  static double rowHeight(double available, double scale) {
+    final rows = max(1, (available / (preferredRowHeight * scale)).round());
+    return max(30 * scale, available / rows);
+  }
 
   final String title;
   final int count;
