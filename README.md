@@ -2,7 +2,11 @@
 
 <img src="assets/images/icon.png" alt="FlClash" width="88">
 
-# FlClash
+# FLCash - 改
+
+基于 [FlClash v0.9.3](https://github.com/concord-net/FlClash/tree/v0.9.3) 的非官方界面改版，沿用 GPL-3.0 许可。
+
+当前处于视觉选型阶段，应用代码与上游一致。以下下载链接和截图来自上游项目。
 
 A multi-platform proxy client based on ClashMeta. Simple to use, open source and ad-free.
 
