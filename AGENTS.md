@@ -80,3 +80,14 @@ Read these only when the task touches their area:
 Use repo skills from `.agents/skills/` when a task matches their descriptions; `.claude/skills/` symlinks expose the
 same skills to Claude Code. Current skills cover localization, UI work, UI performance, core/platform changes, and
 pre-commit structural quality review.
+
+## Agent skills
+
+### Issue tracker
+Use GitHub Issues in ATRI-KWAII/FLCash-Gai. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+Use the five default triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+Use a single-context layout. See `docs/agents/domain.md`.
