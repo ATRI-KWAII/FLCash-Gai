@@ -188,10 +188,12 @@ void main() {
     final third = tester.getRect(find.text('43 ms'));
     final firstRow = tester.getRect(find.byType(ProxyCard).first);
     final secondRow = tester.getRect(find.byType(ProxyCard).at(1));
-    expect(firstRow.left, closeTo(48, 1));
-    expect(firstRow.width, closeTo(548, 1));
-    expect(secondRow.left, closeTo(644, 1));
-    expect(secondRow.width, closeTo(548, 1));
+    final strip = tester.getRect(find.byType(GroupTabs));
+    expect(firstRow.left, closeTo(strip.left, 1));
+    expect(secondRow.right, closeTo(strip.right, 1));
+    expect(firstRow.width, closeTo(secondRow.width, 1));
+    expect(firstRow.right, lessThan(secondRow.left));
+    expect(find.text('15'), findsOneWidget);
     expect(first.center.dy, second.center.dy);
     expect(first.right, lessThan(second.left));
     expect(third.top, greaterThan(first.bottom));
@@ -271,12 +273,12 @@ void main() {
       final start = tester.getCenter(_node('A-0'));
       expect(tester.getCenter(_node('A-1')).dy, start.dy);
       expect(tester.getCenter(_node('A-2')).dy, greaterThan(start.dy));
+      await _tapProxyAction(tester, '滚动到已选');
+      await tester.pumpAndSettle();
+      expect(_node('A-811').hitTestable(), findsOneWidget);
+      expect(_node('A-0'), findsNothing);
+      expect(rows.evaluate().length, lessThan(100));
       if (type == ProxiesType.tab) {
-        await _tapProxyAction(tester, '滚动到已选');
-        await tester.pumpAndSettle();
-        expect(_node('A-811').hitTestable(), findsOneWidget);
-        expect(_node('A-0'), findsNothing);
-        expect(rows.evaluate().length, lessThan(100));
         final before = tester.getCenter(_node('A-811')).dy;
         await tester.tap(_tab('C'));
         await tester.pumpAndSettle();
@@ -284,11 +286,6 @@ void main() {
         await tester.tap(_tab('A'));
         await tester.pumpAndSettle();
         expect(tester.getCenter(_node('A-811')).dy, closeTo(before, 1));
-      } else {
-        expect(rows.evaluate().length, lessThan(100));
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -320));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
       }
     }, variant: windows);
   }
@@ -322,16 +319,7 @@ void main() {
       ProxiesSortType.name,
     );
     expect(_node('A-0').hitTestable(), findsOneWidget);
-    final listScroll = find.descendant(
-      of: find.byType(CustomScrollView),
-      matching: find.byType(Scrollable),
-    );
-    final listPosition = tester.state<ScrollableState>(listScroll).position;
-    listPosition.jumpTo(listPosition.maxScrollExtent);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('B', findRichText: true).first.hitTestable());
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(_node('B-0'), 240, scrollable: listScroll);
+    await tester.tap(_tab('B'));
     await tester.pumpAndSettle();
     expect(_node('B-0').hitTestable(), findsOneWidget);
     expect(container.read(unfoldSetProvider), {'A', 'B'});
@@ -340,39 +328,142 @@ void main() {
     expect(container.read(unfoldSetProvider), {'A', 'B'});
   }, variant: windows);
 
-  testWidgets('overflow opens a group outside the visible strip', (
+  testWidgets('density and column preferences work in both desktop views', (
     tester,
   ) async {
-    const last = 'Policy group 39';
     final container = await pumpProxiesHome(
       tester,
-      groups: [for (var i = 0; i < 40; i++) _group('Policy group $i', 5)],
+      size: const Size(940, 760),
+      groups: [_group('A', 42)],
     );
-    expect(_tab(last).hitTestable(), findsNothing);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(GroupTabs),
-        matching: find.byTooltip('策略组'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final menu = find.byType(PopupMenu);
-    final item = find.descendant(of: menu, matching: find.text(last));
-    final scrollable = find.descendant(
-      of: menu,
-      matching: find.byType(Scrollable),
-    );
-    tester
-        .state<ScrollableState>(scrollable)
-        .position
-        .jumpTo(
-          tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
-        );
-    await tester.pumpAndSettle();
-    await tester.tap(item);
-    await tester.pumpAndSettle();
-    expect(_tab(last).hitTestable(), findsOneWidget);
-    expect(_node('$last-0').hitTestable(), findsOneWidget);
-    expect(container.read(currentProfileProvider)?.currentGroupName, last);
+    final style = container.read(proxiesStyleSettingProvider.notifier);
+    for (final type in ProxiesType.values) {
+      style.update(
+        (state) => state.copyWith(
+          type: type,
+          layout: ProxiesLayout.tight,
+          cardType: ProxyCardType.compact,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final compact = tester.getSize(find.byType(ProxyCard).first);
+      expect(
+        tester.getCenter(_node('A-0')).dy,
+        tester.getCenter(_node('A-1')).dy,
+      );
+      style.update(
+        (state) => state.copyWith(
+          layout: ProxiesLayout.loose,
+          cardType: ProxyCardType.loose,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final loose = tester.getSize(find.byType(ProxyCard).first);
+      expect(loose.height, greaterThan(compact.height));
+      expect(loose.width, greaterThan(compact.width));
+      expect(
+        tester.getCenter(_node('A-0')).dy,
+        lessThan(tester.getCenter(_node('A-1')).dy),
+      );
+    }
   }, variant: windows);
+
+  testWidgets('empty groups do not dispatch delay tests in either view', (
+    tester,
+  ) async {
+    final container = await pumpProxiesHome(tester, groups: [_group('A', 0)]);
+    final actions =
+        container.read(proxiesActionProvider.notifier) as _ProxyActions;
+    expect(find.text('策略组为空'), findsOneWidget);
+    await tester.tap(find.byTooltip('延迟测试'), warnIfMissed: false);
+    await tester.tap(find.byTooltip('列表').hitTestable());
+    await tester.pumpAndSettle();
+    expect(container.read(proxiesStyleSettingProvider).type, ProxiesType.list);
+    await tester.tap(find.byTooltip('延迟测试'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(actions.tests, isEmpty);
+    expect(actions.selections, isEmpty);
+  }, variant: windows);
+
+  testWidgets('large translated labels keep the current group accessible', (
+    tester,
+  ) async {
+    final name = 'Réseau international ' * 12;
+    final selected = '$name-2';
+    final container = await pumpProxiesHome(
+      tester,
+      locale: const Locale('fr'),
+      size: const Size(760, 780),
+      scale: 1.5,
+      style: const ProxiesStyleProps(type: ProxiesType.list),
+      groups: [_group(name, 20), _group('B', 2)],
+      selected: {name: selected},
+    );
+    expect(_node(selected).hitTestable(), findsOneWidget);
+    await tester.tap(_node(selected));
+    await tester.pumpAndSettle();
+    final actions =
+        container.read(proxiesActionProvider.notifier) as _ProxyActions;
+    expect(actions.selections, [(name, selected)]);
+  }, variant: windows);
+
+  testWidgets('reduced motion switches distant groups without a slide', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await pumpProxiesHome(
+      tester,
+      groups: [_group('A', 4), _group('B', 4), _group('C', 4)],
+    );
+    await tester.tap(_tab('C'));
+    await tester.pump();
+    expect(_node('C-0').hitTestable(), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets(
+    'overflow follows the group name when the underlying list changes',
+    (tester) async {
+      const last = 'Policy group 39';
+      final container = await pumpProxiesHome(
+        tester,
+        groups: [for (var i = 0; i < 40; i++) _group('Policy group $i', 5)],
+      );
+      expect(_tab(last).hitTestable(), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(GroupTabs),
+          matching: find.byTooltip('策略组'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final menu = find.byType(PopupMenu);
+      final item = find.descendant(of: menu, matching: find.text(last));
+      final scrollable = find.descendant(
+        of: menu,
+        matching: find.byType(Scrollable),
+      );
+      tester
+          .state<ScrollableState>(scrollable)
+          .position
+          .jumpTo(
+            tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+          );
+      await tester.pumpAndSettle();
+      container.read(groupsProvider.notifier).value = [
+        for (var i = 0; i < 40; i++)
+          if (i != 2) _group('Policy group $i', 5),
+      ];
+      await tester.pump();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(_tab(last).hitTestable(), findsOneWidget);
+      expect(_node('$last-0').hitTestable(), findsOneWidget);
+      expect(container.read(currentProfileProvider)?.currentGroupName, last);
+    },
+    variant: windows,
+  );
 }

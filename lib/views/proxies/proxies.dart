@@ -27,6 +27,10 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
   // The same instance on every build, so the bar changing with the current
   // group or its delay test leaves the page alone.
   late final _tabView = ProxiesTabView(key: _proxiesTabKey);
+  late final _desktopTabView = ProxiesTabView(
+    key: _proxiesTabKey,
+    desktop: true,
+  );
 
   void _updateStyle(
     ProxiesStyleProps Function(ProxiesStyleProps state) update,
@@ -112,16 +116,16 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     ];
   }
 
-  IconButtonData? _buildPrimaryAction(bool isTab) {
+  IconButtonData? _buildPrimaryAction(bool isTab, bool enabled) {
     if (!isTab) {
       return null;
     }
     final isDelayTesting = ref.watch(currentGroupDelayTestingProvider);
     return IconButtonData(
       glyph: AppGlyphs.bolt,
-      onPressed: () {
-        _proxiesTabKey.currentState?.delayTestCurrentGroup();
-      },
+      onPressed: enabled
+          ? () => _proxiesTabKey.currentState?.delayTestCurrentGroup()
+          : null,
       tooltip: context.appLocalizations.delayTest,
       isLoading: isDelayTesting,
     );
@@ -137,29 +141,89 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     final isTab = style.type == ProxiesType.tab;
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final picker = widget.picker;
-    final primaryAction = _buildPrimaryAction(isTab);
-    return Scaffold(
-      isLoading: isLoading,
-      resizeToAvoidBottomInset: false,
-      primaryAction: primaryAction,
-      searchActions: [?primaryAction],
-      iconActions: [
-        if (isTab && !picker)
-          IconButtonData(
+    final desktop =
+        !picker && isDesktopPlatform && !ViewScope.isMobileOf(context);
+    final hasNodes =
+        !desktop ||
+        !isTab ||
+        ref.watch(
+          proxiesTabStateProvider.select((state) {
+            final current = state.currentGroupName;
+            final group = current == null
+                ? null
+                : state.groups.getGroup(current);
+            return (group ?? state.groups.firstOrNull)?.all.isNotEmpty ?? false;
+          }),
+        );
+    final primaryAction = _buildPrimaryAction(isTab, hasNodes);
+    final size = MediaQuery.sizeOf(context);
+    final wide = desktop && size.width >= 1120;
+    final showActions =
+        wide && MediaQuery.textScalerOf(context).scale(16) <= 24;
+    final labels = context.appLocalizations;
+    final locate = isTab && !picker
+        ? IconButtonData(
             glyph: AppGlyphs.locate,
-            onPressed: () {
-              _proxiesTabKey.currentState?.scrollToGroupSelected();
-            },
-            tooltip: context.appLocalizations.scrollToSelected,
-          ),
-      ],
-      menuItems: picker ? const [] : _buildMenuItems(context, style),
-      title: context.appLocalizations.proxies,
-      searchState: AppBarSearchState(onSearch: _onSearch),
-      body: switch (style.type) {
-        ProxiesType.tab => _tabView,
-        ProxiesType.list => const ProxiesListView(),
-      },
+            onPressed: hasNodes
+                ? () => _proxiesTabKey.currentState?.scrollToGroupSelected()
+                : null,
+            tooltip: labels.scrollToSelected,
+          )
+        : null;
+    final nextType = isTab ? ProxiesType.list : ProxiesType.tab;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        wide ? 32 : 0,
+        desktop && size.height >= 640 ? 16 : 0,
+        wide ? 32 : 0,
+        0,
+      ),
+      child: Scaffold(
+        isLoading: isLoading,
+        resizeToAvoidBottomInset: false,
+        primaryAction: showActions ? null : primaryAction,
+        searchActions: [?primaryAction],
+        iconActions: [if (!showActions && locate != null) locate],
+        actions: [
+          if (showActions) ...[
+            IconButton(
+              icon: GlyphIcon(isTab ? AppGlyphs.appsList : AppGlyphs.dashboard),
+              tooltip: nextType.label,
+              onPressed: () =>
+                  _updateStyle((state) => state.copyWith(type: nextType)),
+            ),
+            if (locate != null) AppBarActionButton(data: locate),
+            if (primaryAction != null)
+              Tooltip(
+                message: labels.delayTest,
+                child: TextButton.icon(
+                  onPressed: primaryAction.isLoading
+                      ? null
+                      : primaryAction.onPressed,
+                  icon: primaryAction.isLoading
+                      ? const ActivityIndicator(size: 16)
+                      : GlyphIcon(primaryAction.glyph),
+                  label: Text(labels.delayTest),
+                ),
+              ),
+          ],
+        ],
+        menuItems: picker ? const [] : _buildMenuItems(context, style),
+        title: labels.proxies,
+        titleWidget: desktop
+            ? Text(
+                labels.proxies,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.display.of(context).asPageTitle(context),
+              )
+            : null,
+        searchState: AppBarSearchState(onSearch: _onSearch),
+        body: switch (style.type) {
+          ProxiesType.tab => desktop ? _desktopTabView : _tabView,
+          ProxiesType.list => ProxiesListView(desktop: desktop),
+        },
+      ),
     );
   }
 }

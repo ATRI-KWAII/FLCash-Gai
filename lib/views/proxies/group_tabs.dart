@@ -170,7 +170,13 @@ class _GroupTabsState extends State<GroupTabs> {
                 PopupMenuItem(
                   label: group.name,
                   checked: index == widget.controller.index,
-                  onPressed: () => _select(index),
+                  onPressed: () {
+                    if (!mounted) return;
+                    final current = widget.groups.indexWhere(
+                      (item) => item.name == group.name,
+                    );
+                    if (current >= 0) _select(current);
+                  },
                 ),
             ],
           ),
@@ -219,7 +225,9 @@ class _GroupTabsState extends State<GroupTabs> {
       height: widget.desktop ? 50.ap(context) : TonalButtonSize.section.button,
       decoration: widget.desktop
           ? BoxDecoration(
-              border: Border(bottom: Divider.createBorderSide(context)),
+              border: Border(
+                bottom: BorderSide(color: context.colorScheme.outlineVariant),
+              ),
             )
           : null,
       child: ValueListenableBuilder(

@@ -39,8 +39,9 @@ class _DesktopProxyRow extends StatelessWidget {
     final labels = context.appLocalizations;
     final scale = MediaQuery.textScalerOf(context).scale(20) / 20;
     return DecoratedBox(
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        border: Border(bottom: Divider.createBorderSide(context)),
+        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       child: PressSurface(
         selected: inUse,

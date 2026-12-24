@@ -371,6 +371,8 @@ class _DelayTextState extends ConsumerState<_DelayText> {
       > 0 => '$delay ms',
       final int value => delayFailureText(value, labels),
     };
+    final colors = context.colorScheme;
+    final delayColor = colors.delayColor(delay);
     final indicator = result == null
         ? switch (phase) {
             DelayTestPhase.running => ActivityIndicator(size: size),
@@ -390,7 +392,11 @@ class _DelayTextState extends ConsumerState<_DelayText> {
             style: style
                 .of(context, emphasized: !desktop)
                 .toTabular
-                .copyWith(color: context.colorScheme.delayColor(delay)),
+                .copyWith(
+                  color: desktop && delayColor == colors.success
+                      ? colors.secondary
+                      : delayColor,
+                ),
           );
     void activate() {
       if (phase == null) _handleTestCurrentDelay();

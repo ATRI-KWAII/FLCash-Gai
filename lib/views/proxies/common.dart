@@ -1,14 +1,90 @@
+import 'dart:math';
+
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/metrics.dart';
-import 'package:prism_ui/typography.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const proxyGridSpacing = 8.0;
 
-double proxyDesktopInset(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= 1120 ? 48 : 16;
+const desktopProxyColumnGap = 48.0;
+
+double _rowScale(BuildContext context) =>
+    max(1.0, MediaQuery.textScalerOf(context).scale(20) / 20);
+
+int desktopProxyColumns(
+  BuildContext context,
+  double width,
+  ProxiesLayout layout,
+) {
+  final minWidth = switch (layout) {
+    ProxiesLayout.tight => 340,
+    ProxiesLayout.standard => 400,
+    ProxiesLayout.loose => 480,
+  };
+  return width >= 2 * minWidth * _rowScale(context) + desktopProxyColumnGap
+      ? 2
+      : 1;
+}
+
+class DesktopGroupSummary extends ConsumerWidget {
+  const DesktopGroupSummary({super.key, required this.group});
+
+  final Group group;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(selectedProxyNameProvider(group.name));
+    final secondary = AppTextStyle.subheadline
+        .of(context)
+        .copyWith(color: context.colorScheme.onSurfaceVariant);
+    return Row(
+      spacing: 16,
+      children: [
+        Expanded(
+          child: Row(
+            spacing: 12,
+            children: [
+              Flexible(
+                child: HoverTooltip(
+                  message: group.name,
+                  child: EmojiText(
+                    group.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.title3
+                        .of(context, emphasized: true)
+                        .asPageTitle(context),
+                  ),
+                ),
+              ),
+              Text('${group.all.length}', style: secondary.toTabular),
+            ],
+          ),
+        ),
+        if (selected != null && selected.isNotEmpty)
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: HoverTooltip(
+                message: selected,
+                child: EmojiText(
+                  '${context.appLocalizations.currentProxy}  $selected',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: secondary,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 double get listHeaderHeight {
   final measure = globalState.measure;
@@ -41,7 +117,13 @@ double getProxyItemHeight(
   ProxyCardType proxyCardType, {
   required bool desktop,
 }) {
-  return desktop ? 64.ap(context) : getItemHeight(proxyCardType);
+  if (!desktop) return getItemHeight(proxyCardType);
+  final height = switch (proxyCardType) {
+    ProxyCardType.compact => 52,
+    ProxyCardType.standard => 64,
+    ProxyCardType.loose => 76,
+  };
+  return height * _rowScale(context);
 }
 
 double getRowExtent(ProxyCardType proxyCardType) =>
@@ -51,9 +133,9 @@ double getProxyRowExtent(
   BuildContext context,
   ProxyCardType proxyCardType, {
   required bool desktop,
-}) =>
-    getProxyItemHeight(context, proxyCardType, desktop: desktop) +
-    proxyGridSpacing;
+}) => desktop
+    ? getProxyItemHeight(context, proxyCardType, desktop: true)
+    : getRowExtent(proxyCardType);
 
 class GroupOffsets {
   const GroupOffsets(this.groups, this.offsets);
@@ -87,13 +169,25 @@ double? selectedRowOffset({
   return (index ~/ columns) * rowExtent;
 }
 
-void animateScrollTo(ScrollController controller, double offset) {
+void animateScrollTo(
+  ScrollController controller,
+  double offset, {
+  bool animate = true,
+}) {
   if (!controller.hasClients) {
     return;
   }
   final position = controller.position;
+  final target = offset.clamp(
+    position.minScrollExtent,
+    position.maxScrollExtent,
+  );
+  if (!animate) {
+    controller.jumpTo(target);
+    return;
+  }
   controller.animateTo(
-    offset.clamp(position.minScrollExtent, position.maxScrollExtent),
+    target,
     duration: const Duration(milliseconds: 300),
     curve: Curves.easeOutCubic,
   );
