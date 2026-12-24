@@ -98,6 +98,8 @@ flutter:
     - assets/images/
     - assets/images/avatar/
     - assets/images/services/
+    - path: assets/images/shanlan/
+      platforms: [ linux, macos, windows ]
     - core/Clash.Meta/component/ca/ca-certificates.crt
     - path: assets/images/tray/unix/
       platforms: [ linux, macos ]

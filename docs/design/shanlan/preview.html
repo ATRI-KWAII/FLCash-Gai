@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>山岚 · 离线仪表盘预览</title>
+<style>
+  :root {
+    --paper: #f8f7f2;
+    --ink: #252420;
+    --soft: #6b6960;
+    --line: #d7d4ca;
+    --fill: #edece5;
+    --rust: #b74629;
+    --pine: #346a50;
+  }
+  :root:is([data-theme=dark], [data-theme=black]) {
+    color-scheme: dark;
+    --paper: #24231f;
+    --ink: #f3efe6;
+    --soft: #bbb7ac;
+    --line: #494741;
+    --fill: #36342f;
+    --rust: #ef906c;
+    --pine: #91c2a8;
+  }
+  :root[data-theme=black] { --paper: black }
+  :root:is([data-theme=dark], [data-theme=black]) img { filter: invert(1) hue-rotate(180deg) }
+  :root:is([data-theme=dark], [data-theme=black]) .offline img {
+    /* Keep the moon luminous under the same ink inversion as the mountains. */
+    background: radial-gradient(ellipse 2.48% 7.44% at 77% 22.2%, #2b2319 91%, transparent);
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: auto;
+    padding: 0 min(3.87vw, 48px);
+    max-width: 1240px;
+    color: var(--ink);
+    background: var(--paper);
+    font: 14px/1.4 "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  header, nav, section, .row { display: flex; align-items: center }
+  header, section, h2, .row { border-bottom: 1px solid var(--line) }
+  header { height: 70px; gap: clamp(20px, 6.8vw, 84px) }
+  strong { font: bold 28px Georgia, serif; letter-spacing: -1.5px }
+  strong svg { margin: 0 12px 0 3px; fill: var(--rust) }
+  nav { gap: clamp(14px, 2.6vw, 32px); font-size: 15px; color: var(--soft) }
+  nav b { color: var(--ink); line-height: 67px; border-bottom: 3px solid var(--rust) }
+  .settings { display: flex; gap: 8px; margin-left: auto }
+  select {
+    font: inherit;
+    color: inherit;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 5px;
+  }
+  .hero { justify-content: space-between; min-height: 216px }
+  .summary { flex: none; padding: 20px 0 }
+  img { align-self: end; width: min(57%, 645px, calc(100% - 395px)); aspect-ratio: 3; object-fit: contain }
+  .status::before { content: '●'; color: var(--pine); margin-right: 8px }
+  .offline .status::before { color: var(--soft) }
+  code { font: 13px Consolas, monospace }
+  .status + code, small { color: var(--soft); margin-left: 12px }
+  h1 { margin: 18px 0 23px; font: 400 clamp(39px, 4.3vw, 54px)/1.15 SimSun, serif }
+  .power, .mode b { display: inline-block; background: var(--ink); color: var(--paper); border-radius: 8px }
+  .power { padding: 11px 20px; margin-right: 18px }
+  .controls { height: 75px; gap: 16px }
+  .mode { background: var(--fill); border-radius: 10px; padding: 4px; color: var(--soft) }
+  .mode > * { display: inline-block; padding: 7px 20px }
+  .toggle { margin-left: auto; display: flex; gap: 15px }
+  .toggle + .toggle { margin-left: 26px; padding-left: 42px; border-left: 1px solid var(--line) }
+  .toggle::after {
+    content: '';
+    width: 37px;
+    height: 22px;
+    border-radius: 11px;
+    background: radial-gradient(circle at 26px, white 8px, transparent 9px), var(--rust);
+  }
+  .toggle:last-child::after, .offline .toggle::after {
+    background: radial-gradient(circle at 11px, white 8px, transparent 9px), #aaa99f;
+  }
+  .traffic > div {
+    width: 50%;
+    display: flex;
+    align-items: center;
+    height: 116px;
+    padding-right: 28px;
+    --color: var(--rust);
+  }
+  .traffic > div + div, .stats > div + div, article + article {
+    border-left: 1px solid var(--line);
+    padding-left: 28px;
+    --color: var(--pine);
+  }
+  .traffic svg { width: 54%; height: 65px; margin: 16px 0 0 auto; color: var(--color) }
+  .traffic b { color: var(--color); margin-right: 8px }
+  .traffic span, .stats span { color: var(--soft); font-size: 13px; display: block; margin-bottom: 7px }
+  .traffic em { font: 36px Georgia, serif }
+  .traffic small { font-size: 14px; margin-left: 5px }
+  .stats { height: 80px; font-size: 18px }
+  .stats > div { width: 25% }
+  footer { display: grid; grid-template-columns: 54% 1fr; gap: 3.2%; margin-top: 20px }
+  h2 { margin: 0; font: bold 20px/1.35 SimSun, serif; padding-bottom: 13px }
+  h2::after { content: '›'; float: right; color: var(--soft) }
+  .row { font-size: 13px; height: 38px }
+  .row:last-child { border: 0 }
+  .row span { flex: 1; color: var(--soft) }
+  .row span:first-child { flex: 2.6; color: var(--ink) }
+  .row code { width: 20%; text-align: right }
+  article + article code { color: var(--pine) }
+  @media (max-width: 960px) {
+    header { gap: 22px }
+    img { align-self: center }
+    .toggle + .toggle { margin-left: 0; padding-left: 16px }
+    .traffic svg { width: 46% }
+    .row span:first-child { flex: 1.9 }
+    article + article { padding-left: 16px }
+  }
+  @media (max-width: 800px) {
+    nav, .controls, footer { display: none }
+    .hero, .traffic, .stats { flex-direction: column; height: auto; align-items: stretch }
+    img, .traffic > div, .stats > div { width: 100% }
+    .traffic > div + div, .stats > div + div { border: none; padding: 0 }
+  }
+</style>
+<header>
+  <strong><svg width="28" height="20" viewBox="0 0 28 20"><path d="M0 20 10 0h6L6 20zm11 0L21 0h6L17 20zm11 0 3-6 3 6z"/></svg>FlClash</strong>
+  <nav><b>仪表盘</b><span>代理</span><span>配置</span><span>请求</span><span>日志</span><span>工具</span><span>更多</span></nav>
+  <div class="settings">
+    <select aria-label="预览场景" id="scene"></select>
+    <select aria-label="背景" id="theme">
+      <option value="light">浅色</option>
+      <option value="dark">深色</option>
+      <option value="black">纯黑</option>
+    </select>
+  </div>
+</header>
+<section class="hero">
+  <div class="summary">
+    <b class="status"></b><code id="time"></code>
+    <h1></h1>
+    <b class="power"></b><code id="address"></code>
+  </div>
+  <img alt="">
+</section>
+<section class="controls">
+  出站模式
+  <div class="mode"><b>规则</b><span>全局</span><span>直连</span></div>
+  <span class="toggle">系统代理</span><span class="toggle">虚拟网卡</span>
+</section>
+<section class="traffic">
+  <div>
+    <div><span><b>↓</b>下载</span><em></em><small>MB/s</small></div>
+    <svg viewBox="0 0 300 65" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="fade" x2="0" y2="1">
+          <stop stop-color="currentColor" stop-opacity=".24"/>
+          <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path fill="url(#fade)"/><path fill="none" stroke="currentColor" stroke-width="1.8"/>
+    </svg>
+  </div>
+  <div>
+    <div><span><b>↑</b>上传</span><em></em><small>MB/s</small></div>
+    <svg viewBox="0 0 300 65" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="url(#fade)"/><path fill="none" stroke="currentColor" stroke-width="1.8"/>
+    </svg>
+  </div>
+</section>
+<section class="stats">
+  <div><span>内网 IP</span>192.168.1.12</div>
+  <div><span>当前配置</span>日常网络</div>
+  <div><span>服务状态</span><div id="service"></div></div>
+  <div><span>内存使用</span>86.4 MB</div>
+</section>
+<footer>
+  <article>
+    <h2>活动连接<small><code id="count"></code></small></h2>
+    <div id="connections">
+      <div class="row"><span>github.com</span><span>TCP</span><span class="node"></span><code>1.24 MB</code></div>
+      <div class="row"><span>api.example.com</span><span>TCP</span><span class="node"></span><code>846 KB</code></div>
+      <div class="row"><span>www.bilibili.com</span><span>UDP</span><span>直连</span><code>524 KB</code></div>
+      <div class="row"><span>fonts.gstatic.com</span><span>TCP</span><span class="node"></span><code>196 KB</code></div>
+    </div>
+  </article>
+  <article>
+    <h2>代理组<small><code>04</code></small></h2>
+    <div class="row"><span>◇　节点选择</span><span class="node"></span><code>32 ms</code></div>
+    <div class="row"><span>◇　自动选择</span><span>Osaka 02</span><code>38 ms</code></div>
+    <div class="row"><span>◇　流媒体</span><span>Singapore 01</span><code>68 ms</code></div>
+    <div class="row"><span>◇　海外服务</span><span class="node"></span><code>32 ms</code></div>
+  </article>
+</footer>
+<script>
+  const scenes = {
+    jp: ['日本', 'Tokyo'], hk: ['中国香港', 'Hong Kong'], sg: ['新加坡', 'Singapore'],
+    kr: ['韩国', 'Seoul'], au: ['澳大利亚', 'Sydney'], gb: ['英国', 'London'],
+    fr: ['法国', 'Paris'], de: ['德国', 'Frankfurt'], us: ['美国', 'Los Angeles'],
+    offline: ['未连接', '—'], default: ['当前出口', 'Auto'], ca: ['加拿大', 'Toronto']
+  };
+  const $ = selector => document.querySelector(selector);
+  const scene = $('#scene');
+  const theme = $('#theme');
+  const params = new URLSearchParams(location.search);
+  for (const [key, [name]] of Object.entries(scenes)) {
+    scene.add(new Option(key === 'default' ? '通用' : name, key));
+  }
+  scene.value = (params.get('scene') ?? 'jp').toLowerCase();
+  if (!scene.value) scene.value = 'default';
+  theme.value = params.get('theme') || 'light';
+  if (!theme.value) theme.value = 'light';
+
+  function render() {
+    const [name, city] = scenes[scene.value];
+    const offline = scene.value === 'offline';
+    const node = offline ? '—' : city + ' 01';
+    document.documentElement.dataset.theme = theme.value;
+    document.body.classList.toggle('offline', offline);
+    $('img').src = '../../../assets/images/shanlan/' + (scene.value === 'ca' ? 'default' : scene.value) + '.webp';
+    $('h1').textContent = name;
+    $('.status').textContent = offline ? '已停止' : '运行中';
+    $('#time').textContent = offline ? '' : '02:16:48';
+    $('.power').textContent = offline ? '⏻　启动代理' : '⏻　停止代理';
+    $('#address').textContent = offline ? '' : '203.0.113.42　 /　 ' + node;
+    $('#service').textContent = offline ? '已停止' : '正常运行';
+    $('#count').textContent = offline ? '0' : '128';
+    $('#connections').hidden = offline;
+    document.querySelectorAll('.node').forEach(el => el.textContent = node);
+    document.querySelectorAll('.traffic > div').forEach((el, i) => {
+      el.querySelector('em').textContent = offline ? '0.00' : ['18.42', '1.26'][i];
+      const points = Array.from({length: 81}, (_, j) => {
+        const x = j * 3.75;
+        const y = 32 - 16 * Math.cos(x / (21 - i * 6) + i * 4) - 6 * Math.sin(x * .35) - 5 * Math.cos(x * .71 + i);
+        return x + ',' + (offline ? 60 : Math.round(y));
+      });
+      const line = 'M' + points.join(' ');
+      el.querySelector('path').setAttribute('d', line + ' V65 H0 Z');
+      el.querySelector('path:last-child').setAttribute('d', line);
+    });
+  }
+  scene.onchange = theme.onchange = render;
+  render();
+</script>
+</html>
