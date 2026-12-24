@@ -20,7 +20,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/shapes/shapes.dart';
 
 import 'card.dart';
-import 'package:prism_ui/prism_ui.dart';
+import 'exit_landscape.dart';
+
+part 'desktop_exit.dart';
 
 const _builtinOutbounds = {'DIRECT', 'REJECT', 'REJECT-DROP', 'PASS'};
 
@@ -34,7 +36,9 @@ const _decorationTurn = 2 * math.pi / 12;
 
 /// The address the proxied traffic leaves by, next to the start button.
 class CurrentOutboundCard extends ConsumerStatefulWidget {
-  const CurrentOutboundCard({super.key});
+  const CurrentOutboundCard({super.key, this.desktopActions});
+
+  final Widget? desktopActions;
 
   @override
   ConsumerState<CurrentOutboundCard> createState() =>
@@ -77,7 +81,10 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard>
     final entry = ref.watch(
       outboundIpProbeProvider.select((state) => state.entryOf(routedOutbound)),
     );
-    final ipInfo = entry.value;
+    final ipInfo = switch (entry.phase) {
+      ProbePhase.fresh || ProbePhase.probing => entry.value,
+      ProbePhase.empty || ProbePhase.failed => null,
+    };
     final phase = shownPhase(entry);
     final failed = phase == ProbePhase.failed && ipInfo == null;
     final qualityState = ipInfo == null
@@ -87,23 +94,46 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard>
     final qualityLoading =
         qualityState != null && quality == null && qualityState.isLoading;
     final loading = ipInfo == null ? !failed : qualityLoading;
-    final metrics = _OutboundMetrics.of(density);
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
-    final colors = DashboardColors.of(context);
     final (chipLabel, chipTone) = suspended
         ? (appLocalizations.suspended, DashboardChipTone.warn)
         : isStart
         ? (appLocalizations.running, DashboardChipTone.ok)
         : (appLocalizations.notRunning, DashboardChipTone.idle);
+    final checking = phase == ProbePhase.probing || qualityLoading;
+    final statusLabel = rootAccess
+        ? '${appLocalizations.status} ${appLocalizations.root}'
+        : appLocalizations.status;
+    if (widget.desktopActions case final actions?) {
+      return Semantics(
+        container: true,
+        label: statusLabel,
+        child: _DesktopExit(
+          actions: actions,
+          status: chipLabel,
+          rootAccess: rootAccess,
+          running: isStart,
+          suspended: suspended,
+          info: ipInfo,
+          quality: quality,
+          loading: loading,
+          failed: failed,
+          onToggle: hasProfile
+              ? () => ref.read(commonActionProvider.notifier).toggleRunning()
+              : null,
+          onRefresh: checking ? null : () => _refresh(ipInfo?.ip),
+        ),
+      );
+    }
+    final metrics = _OutboundMetrics.of(density);
+    final colors = DashboardColors.of(context);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: rootAccess ? 1 : 0),
       duration: context.motionDuration(commonDuration),
       builder: (context, root, child) => DashboardCard(
         padding: EdgeInsets.zero,
-        semanticLabel: rootAccess
-            ? '${appLocalizations.status} ${appLocalizations.root}'
-            : appLocalizations.status,
+        semanticLabel: statusLabel,
         side: root == 0
             ? BorderSide.none
             : BorderSide(
@@ -179,7 +209,7 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard>
                         info: ipInfo,
                         failed: failed,
                         loading: loading,
-                        checking: phase == ProbePhase.probing || qualityLoading,
+                        checking: checking,
                         onRefresh: () => _refresh(ipInfo?.ip),
                         quality: quality,
                         active: isStart,
@@ -322,28 +352,6 @@ class _ExitRow extends StatelessWidget {
     ).copyWith(letterSpacing: 0);
     final info = this.info;
     final appLocalizations = context.appLocalizations;
-    final Widget ip = info != null
-        ? Tooltip(
-            message: appLocalizations.details(appLocalizations.outboundIp),
-            child: FocusRing(
-              shape: AppShape.xs,
-              standsOff: true,
-              child: PressRegion(
-                onTap: () => showIpQualitySheet(context, ip: info.ip),
-                shape: AppShape.xs,
-                overlay: PressRegion.focusOverlay,
-                child: _IpText(ip: info.ip, style: style),
-              ),
-            ),
-          )
-        : failed
-        ? Text(
-            appLocalizations.serviceFailed,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style.copyWith(color: colorScheme.error),
-          )
-        : SkeletonText(width: 140, style: style);
     return Row(
       spacing: 12,
       children: [
@@ -363,7 +371,7 @@ class _ExitRow extends StatelessWidget {
                     metrics.ip.leading * DashboardDensityScope.scaleOf(context),
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: ip,
+                  child: _ExitAddress(info: info, failed: failed, style: style),
                 ),
               ),
               const SizedBox(height: 4),
@@ -387,6 +395,46 @@ class _ExitRow extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class _ExitAddress extends StatelessWidget {
+  const _ExitAddress({
+    required this.info,
+    required this.failed,
+    required this.style,
+  });
+
+  final IpInfo? info;
+  final bool failed;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = this.info;
+    final appLocalizations = context.appLocalizations;
+    return info != null
+        ? Tooltip(
+            message: appLocalizations.details(appLocalizations.outboundIp),
+            child: FocusRing(
+              shape: AppShape.xs,
+              standsOff: true,
+              child: PressRegion(
+                onTap: () => showIpQualitySheet(context, ip: info.ip),
+                shape: AppShape.xs,
+                overlay: PressRegion.focusOverlay,
+                child: _IpText(ip: info.ip, style: style),
+              ),
+            ),
+          )
+        : failed
+        ? Text(
+            appLocalizations.serviceFailed,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(color: context.colorScheme.error),
+          )
+        : SkeletonText(width: 140, style: style);
   }
 }
 
@@ -587,6 +635,12 @@ class _CountryBadgeState extends State<_CountryBadge>
   }
 }
 
+String? _organizationOf(IpQuality? quality) => switch (quality) {
+  IpQuality(organization: final name?) when name.isNotEmpty => name,
+  IpQuality(asn: final asn?) => 'AS$asn',
+  _ => null,
+};
+
 class _Cells extends StatelessWidget {
   const _Cells({
     required this.quality,
@@ -603,11 +657,7 @@ class _Cells extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    final organization = switch (quality) {
-      IpQuality(organization: final name?) when name.isNotEmpty => name,
-      IpQuality(asn: final asn?) => 'AS$asn',
-      _ => null,
-    };
+    final organization = _organizationOf(quality);
     return Row(
       spacing: gap,
       children: [

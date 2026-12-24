@@ -185,7 +185,7 @@ void main() {
       tester,
       Size(defaultWindowSize.width, defaultWindowSize.height - 70),
     );
-    expect(rectOf(tester, CurrentOutboundCard).height, 176);
+    expect(rectOf(tester, CurrentOutboundCard).height, 208);
     expect(rectOf(tester, IntranetIpCard).top, rectOf(tester, MemoryInfo).top);
     expect(find.byType(ConnectionsTableCard), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -198,7 +198,7 @@ void main() {
   ) async {
     await pumpDashboard(tester, const Size(1220, 720));
 
-    expect(rectOf(tester, CurrentOutboundCard).height, 176);
+    expect(rectOf(tester, CurrentOutboundCard).height, 208);
     expect(
       rectOf(tester, DesktopControls).bottom,
       lessThan(rectOf(tester, DesktopTraffic).top),
@@ -213,7 +213,7 @@ void main() {
   testWidgets('a window too short for the tables gives their height to the '
       'summaries, with no list left to scroll inside the page', (tester) async {
     seedGroups(12);
-    await pumpDashboard(tester, const Size(1220, 708));
+    await pumpDashboard(tester, const Size(1220, 662));
 
     final current = rectOf(tester, CurrentOutboundCard);
     final stats = rectOf(tester, ConnectionStatsCard);
@@ -221,7 +221,7 @@ void main() {
     expect(find.byType(ConnectionsTableCard), findsNothing);
     expect(find.byType(ProxyGroupsCard), findsNothing);
     expect(stats.height, greaterThan(112));
-    expect(stats.bottom, 708 - 12);
+    expect(stats.bottom, 662 - 12);
     expect(stats.width * 2 + 16, closeTo(current.width, 0.01));
     expect(groups.top, stats.top);
     expect(find.text('12 groups', findRichText: true), findsOneWidget);
@@ -229,7 +229,7 @@ void main() {
     expect(find.byType(Scrollable), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await pumpDashboard(tester, const Size(1220, 700));
+    await pumpDashboard(tester, const Size(1220, 654));
     expect(find.byType(ConnectionsTableCard), findsNothing);
     expect(find.byType(ConnectionStatsCard), findsOneWidget);
 
@@ -249,7 +249,7 @@ void main() {
 
   testWidgets('the tables take the bottom row once it holds a few '
       'connections', (tester) async {
-    await pumpDashboard(tester, const Size(924, 818));
+    await pumpDashboard(tester, const Size(924, 740));
 
     final table = rectOf(tester, ConnectionsTableCard);
     expect(table.height, lessThan(240));

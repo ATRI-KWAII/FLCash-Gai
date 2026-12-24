@@ -48,65 +48,65 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   @override
   Widget build(BuildContext context) {
     final platform = widget.platform ?? SupportPlatform.currentPlatform;
-    final viewSize = ref.watch(viewSizeProvider);
-    final sideWidth = ref.watch(sideWidthProvider);
     final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
-    final size = Size(viewSize.width - sideWidth, viewSize.height) / scale;
-    final editable = !DashboardDensity.of(size).isDesktop;
-    if (!editable) {
-      _editing = false;
-    }
-    final editing = _editing;
     final gap = cardSpacingOf(context, ref.watch(viewModeProvider));
     final appLocalizations = context.appLocalizations;
-    return Scaffold(
-      backgroundColor: DashboardColors.of(context).page,
-      title: editing
-          ? appLocalizations.editDashboard
-          : appLocalizations.dashboard,
-      actions: [
-        if (!editable) const UpdateStatusButton(),
-        if (!editing && coreLib == null) const CoreStatusButton(),
-      ],
-      confirmationAction: editing
-          ? IconButtonData(
-              glyph: AppGlyphs.check,
-              tooltip: appLocalizations.done,
-              onPressed: () => _setEditing(false),
-            )
-          : null,
-      iconActions: [
-        if (editable && !editing)
-          IconButtonData(
-            glyph: AppGlyphs.edit,
-            tooltip: appLocalizations.editDashboard,
-            onPressed: () => _setEditing(true),
-          ),
-      ],
-      // The providers learn a resize a frame late, too late for the cards.
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final room = constraints.biggest / scale;
-          final layout = DashboardDensity.of(room);
-          return DashboardDensityScope(
-            density: layout,
-            scale: scale,
-            child: layout.isDesktop
-                ? _DesktopDashboard(
-                    platform: platform,
-                    columns: dashboardColumnsOf(room.width),
-                    gap: gap,
-                  )
-                : _MobileDashboard(
-                    platform: platform,
-                    gap: gap,
-                    editing: editing,
-                    cardKeyOf: _cardKeyOf,
-                    onDone: () => _setEditing(false),
-                  ),
-          );
-        },
-      ),
+    final background = DashboardColors.of(context).page;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.biggest / scale;
+        final layout = DashboardDensity.of(room);
+        final editable = !layout.isDesktop;
+        if (!editable) _editing = false;
+        final editing = _editing;
+        final body = DashboardDensityScope(
+          density: layout,
+          scale: scale,
+          child: layout.isDesktop
+              ? _DesktopDashboard(
+                  platform: platform,
+                  columns: dashboardColumnsOf(room.width),
+                  gap: gap,
+                )
+              : _MobileDashboard(
+                  platform: platform,
+                  gap: gap,
+                  editing: editing,
+                  cardKeyOf: _cardKeyOf,
+                  onDone: () => _setEditing(false),
+                ),
+        );
+        if (layout.isDesktop &&
+            DashboardWidget.networkTakeover.platforms.contains(platform)) {
+          return ColoredBox(color: background, child: body);
+        }
+        return Scaffold(
+          backgroundColor: background,
+          title: editing
+              ? appLocalizations.editDashboard
+              : appLocalizations.dashboard,
+          actions: [
+            if (!editable) const UpdateStatusButton(),
+            if (!editing && coreLib == null) const CoreStatusButton(),
+          ],
+          confirmationAction: editing
+              ? IconButtonData(
+                  glyph: AppGlyphs.check,
+                  tooltip: appLocalizations.done,
+                  onPressed: () => _setEditing(false),
+                )
+              : null,
+          iconActions: [
+            if (editable && !editing)
+              IconButtonData(
+                glyph: AppGlyphs.edit,
+                tooltip: appLocalizations.editDashboard,
+                onPressed: () => _setEditing(true),
+              ),
+          ],
+          body: body,
+        );
+      },
     );
   }
 }
@@ -133,11 +133,11 @@ class _DesktopDashboard extends StatelessWidget {
     final wide = desktop && MediaQuery.sizeOf(context).width >= 1120 * scale;
     final base = EdgeInsetsDirectional.fromSTEB(
       wide ? 48 : 16,
-      context.contentTopPadding,
+      desktop ? 6 : context.contentTopPadding,
       wide ? 48 : 24,
       (compact && desktop ? 12 : 24) + MediaQuery.paddingOf(context).bottom,
     );
-    final topHeight = (compact ? 176 : 208) * scale;
+    final topHeight = (compact && !wide ? 176 : 208) * scale;
     final controlHeight = (compact ? 56 : 64) * scale;
     final middleHeight = (compact ? 152 : 176) * scale;
     final tablesHeight = connectionsTableMinHeight(scale);
@@ -177,7 +177,17 @@ class _DesktopDashboard extends StatelessWidget {
           if (desktop) ...[
             sized(
               topHeight,
-              const RepaintBoundary(child: CurrentOutboundCard()),
+              RepaintBoundary(
+                child: CurrentOutboundCard(
+                  desktopActions: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const UpdateStatusButton(),
+                      if (coreLib == null) const CoreStatusButton(inline: true),
+                    ],
+                  ),
+                ),
+              ),
             ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

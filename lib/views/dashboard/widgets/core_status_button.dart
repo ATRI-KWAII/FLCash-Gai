@@ -11,7 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 class CoreStatusButton extends ConsumerStatefulWidget {
-  const CoreStatusButton({super.key});
+  const CoreStatusButton({super.key, this.inline = false});
+
+  final bool inline;
 
   @override
   ConsumerState<CoreStatusButton> createState() => _CoreStatusButtonState();
@@ -88,6 +90,17 @@ class _CoreStatusButtonState extends ConsumerState<CoreStatusButton> {
     final coreStatus = _holdTimer != null ? CoreStatus.connecting : _status;
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
+    if (widget.inline && coreStatus == CoreStatus.connected) {
+      return IconButton(
+        tooltip: appLocalizations.coreStatus,
+        onPressed: _handleConnection,
+        icon: GlyphIcon(
+          AppGlyphs.checkCircle,
+          size: 18,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
     final statusColor = switch (coreStatus) {
       CoreStatus.connecting => null,
       CoreStatus.connected => colorScheme.successContainer,

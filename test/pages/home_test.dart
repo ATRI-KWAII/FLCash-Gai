@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/common.dart' show system;
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/app_ports.dart';
+import 'package:fl_clash/common/service_probe.dart' show routedOutbound;
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/app_manager.dart';
@@ -8,7 +9,10 @@ import 'package:fl_clash/manager/theme_manager.dart';
 import 'package:fl_clash/manager/window_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/pages/home.dart';
+import 'package:fl_clash/providers/ip_quality.dart';
+import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/config/general.dart';
@@ -23,6 +27,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
 import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
@@ -76,6 +81,9 @@ void main() {
     Size size = const Size(1240, 800),
     double scale = 1,
     Brightness brightness = Brightness.light,
+    Locale? locale,
+    List<Profile> profiles = const [],
+    List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -83,8 +91,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final container = ProviderContainer(
       overrides: [
-        profilesProvider.overrideWith(() => _HomeTestProfiles([])),
-        setupActionProvider.overrideWith(_ModeRecorder.new),
+        profilesProvider.overrideWith(() => _HomeTestProfiles(profiles)),
+        setupActionProvider.overrideWith(_DashboardActions.new),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
@@ -95,6 +104,7 @@ void main() {
         container: container,
         child: TestApp(
           includeNavigatorKey: false,
+          locale: locale,
           theme: ThemeData(brightness: brightness),
           child: MediaQuery.withClampedTextScaling(
             minScaleFactor: scale,
@@ -124,7 +134,7 @@ void main() {
   ) async {
     final container = await pumpDashboard(tester);
     final recorder =
-        container.read(setupActionProvider.notifier) as _ModeRecorder;
+        container.read(setupActionProvider.notifier) as _DashboardActions;
     final proxyChanges = <bool>[];
     final tunChanges = <bool>[];
     container.listen(
@@ -719,6 +729,228 @@ void main() {
       expect(container.read(currentPageLabelProvider), PageLabel.tools);
     },
   );
+
+  group('desktop exit', () {
+    late _ExitProbe probe;
+    late _DashboardActions actions;
+
+    Future<ProviderContainer> pumpExit(
+      WidgetTester tester, {
+      bool suspended = false,
+      bool configured = true,
+      Locale locale = const Locale('zh', 'CN'),
+      double scale = 1,
+    }) async {
+      const profile = Profile(id: 1, autoUpdateDuration: Duration.zero);
+      final container = await pumpDashboard(
+        tester,
+        locale: locale,
+        scale: scale,
+        profiles: [if (configured) profile],
+        overrides: [
+          currentProfileIdProvider.overrideWithBuild(
+            (_, _) => configured ? profile.id : null,
+          ),
+          runTimeProvider.overrideWithBuild((_, _) => configured ? 1 : null),
+          suspendProvider.overrideWithValue(suspended),
+          outboundIpProbeProvider.overrideWith(_ExitProbe.new),
+          ipQualityProvider.overrideWith(
+            (_, ip) async => IpQuality(
+              ip: ip,
+              type: IpType.hosting,
+              isAbuser: true,
+              source: IpQualitySource.ipLocate,
+              organization: 'Example Hosting',
+            ),
+          ),
+        ],
+      );
+      probe = container.read(outboundIpProbeProvider.notifier) as _ExitProbe;
+      actions =
+          container.read(setupActionProvider.notifier) as _DashboardActions;
+      return container;
+    }
+
+    Finder printOf(String scene) => find.byWidgetPredicate((widget) {
+      if (widget is! Image) return false;
+      final source = widget.image;
+      final asset = source is ResizeImage ? source.imageProvider : source;
+      return asset == AssetImage('assets/images/shanlan/$scene.webp');
+    }, description: 'Shanlan print $scene');
+
+    Future<void> expectExit(
+      WidgetTester tester,
+      String title,
+      String scene,
+    ) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(title), findsOneWidget);
+      expect(printOf(scene), findsOneWidget);
+    }
+
+    testWidgets(
+      'pairs each region with its print, independent of the node name',
+      (tester) async {
+        await pumpExit(tester);
+        for (final (code, title, scene) in const [
+          ('SG', '新加坡', 'sg'),
+          ('US', '美国', 'us'),
+          ('GB', '英国', 'gb'),
+          ('FR', '法国', 'fr'),
+          ('DE', '德国', 'de'),
+          ('KR', '韩国', 'kr'),
+          ('AU', '澳大利亚', 'au'),
+          ('CA', '加拿大', 'default'),
+          ('JP', '日本', 'jp'),
+          ('HK', '中国香港', 'hk'),
+          ('ZZ', '当前出口', 'default'),
+        ]) {
+          probe.show(code);
+          await expectExit(tester, title, scene);
+          expect(
+            find.textContaining('Tokyo 01', findRichText: true),
+            findsOneWidget,
+          );
+        }
+        expect(probe.refreshes, isEmpty);
+        await tester.tap(find.byTooltip('暂停'));
+        await expectExit(tester, '未连接', 'offline');
+        probe.show('JP');
+        await expectExit(tester, '未连接', 'offline');
+        expect(printOf('jp'), findsNothing);
+        expect(
+          find.textContaining('Tokyo 01', findRichText: true),
+          findsNothing,
+        );
+        await tester.tap(find.byTooltip('启动'));
+        await tester.pump();
+        expect(actions.toggles, [false, true]);
+      },
+    );
+
+    testWidgets('keeps the same print through traffic and address changes, '
+        'then shows only the latest answer', (tester) async {
+      final container = await pumpExit(tester);
+      probe.show('JP');
+      await expectExit(tester, '日本', 'jp');
+      final first = tester.element(printOf('jp'));
+      container
+          .read(trafficsProvider.notifier)
+          .addTraffic(const Traffic(up: 123));
+      await tester.pump();
+      expect(tester.element(printOf('jp')), same(first));
+      probe.show('JP', ip: '203.0.113.42');
+      await tester.pump();
+      expect(find.text('203.0.113.42'), findsOneWidget);
+      expect(tester.element(printOf('jp')), same(first));
+
+      for (final code in ['HK', 'US', 'JP', 'SG']) {
+        probe.show(code);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await expectExit(tester, '新加坡', 'sg');
+      expect(printOf('jp'), findsNothing);
+      expect(find.text('日本'), findsNothing);
+      probe.show(null, phase: ProbePhase.probing);
+      await expectExit(tester, '当前出口', 'default');
+      expect(printOf('sg'), findsNothing);
+      probe.show('SG', phase: ProbePhase.failed);
+      await expectExit(tester, '当前出口', 'default');
+      expect(find.text('检测失败'), findsOneWidget);
+      expect(printOf('sg'), findsNothing);
+      expect(probe.watches, [routedOutbound]);
+      expect(probe.refreshes, isEmpty);
+    });
+
+    testWidgets(
+      'long translations and an IPv6 address fit beside the print at 125%',
+      (tester) async {
+        final container = await pumpExit(
+          tester,
+          locale: const Locale('fr'),
+          scale: 1.25,
+        );
+        const size = Size(900, 800);
+        tester.view.physicalSize = size;
+        container.read(viewSizeProvider.notifier).value = size;
+        probe.show(
+          'GS',
+          ip: '2001:db8:1234:5678:abcd:5678:1234:abcd',
+          node: 'Tokyo 01 · secondary route with a long manually assigned name',
+        );
+        await expectExit(
+          tester,
+          'Géorgie du Sud-et-les Îles Sandwich du Sud',
+          'default',
+        );
+        final art = tester.getRect(printOf('default'));
+        for (final label in [
+          'Détails de IP sortante',
+          'Arrêter',
+          'Réessayer',
+        ]) {
+          final control = find.byTooltip(label);
+          expect(control.hitTestable(), findsOneWidget);
+          expect(tester.getRect(control).right, lessThanOrEqualTo(art.left));
+        }
+        Focus.of(tester.element(find.text('Arrêter'))).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await expectExit(tester, 'Non connecté', 'offline');
+        expect(actions.toggles, [false]);
+      },
+    );
+
+    testWidgets('refreshes once and masks the address in details and speech', (
+      tester,
+    ) async {
+      await pumpExit(tester);
+      probe.show('JP');
+      await expectExit(tester, '日本', 'jp');
+      expect(find.textContaining('风险'), findsOneWidget);
+      expect(find.text('Example Hosting'), findsOneWidget);
+      await tester.tap(find.byTooltip('重试'));
+      expect(probe.refreshes, [routedOutbound]);
+      probe.show('JP', phase: ProbePhase.probing);
+      await tester.pump();
+      expect(find.text('日本'), findsOneWidget);
+      await tester.tap(find.byTooltip('重试'));
+      expect(probe.refreshes, [routedOutbound]);
+      probe.show('JP', node: 'Tokyo 01 · $_exitIp');
+      await expectExit(tester, '日本', 'jp');
+      await tester.tap(find.text(_exitIp));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('隐藏 IP'));
+      await tester.pump();
+      expect(find.textContaining(_exitIp, findRichText: true), findsNothing);
+      final spokenIp = find.bySemanticsLabel(RegExp(RegExp.escape(_exitIp)));
+      expect(spokenIp, findsNothing);
+      expect(find.text('*****'), findsNWidgets(2));
+      Navigator.of(tester.element(find.text('隐藏 IP'))).pop();
+      await expectExit(tester, '日本', 'jp');
+      expect(spokenIp, findsNothing);
+      expect(find.text('Tokyo 01 · *****'), findsOneWidget);
+      expect(find.text('*****'), findsOneWidget);
+    });
+
+    testWidgets('shows a suspended tunnel', (tester) async {
+      await pumpExit(tester, suspended: true);
+      probe.show('JP');
+      await tester.pump();
+      expect(find.text('挂起中…'), findsOneWidget);
+      expect(find.byTooltip('挂起中…'), findsOneWidget);
+    });
+
+    testWidgets('without a profile, start is disabled', (tester) async {
+      await pumpExit(tester, configured: false);
+      await expectExit(tester, '未连接', 'offline');
+      await tester.tap(find.byTooltip('启动'));
+      await tester.pump();
+      expect(actions.toggles, isEmpty);
+    });
+  });
 
   testWidgets(
     'profile trailing controls stay valid while a maximized window restores',
@@ -1940,13 +2172,59 @@ class _NavigationItems extends Notifier<List<NavigationItem>> {
   void set(List<NavigationItem> items) => state = items;
 }
 
-class _ModeRecorder extends SetupAction {
+class _DashboardActions extends SetupAction {
   final requests = <Mode>[];
+  final toggles = <bool>[];
 
   @override
   void changeMode(Mode mode) {
     requests.add(mode);
     super.changeMode(mode);
+  }
+
+  @override
+  Future<bool> setRunning(bool running, {bool initialize = false}) async {
+    toggles.add(running);
+    ref.read(runTimeProvider.notifier).value = running ? 1 : null;
+    return true;
+  }
+}
+
+const _exitIp = '203.0.113.9';
+
+class _ExitProbe extends OutboundIpProbe {
+  final watches = <String>[];
+  final refreshes = <String>[];
+
+  @override
+  RoutedProbeState<String, IpInfo> build() => const RoutedProbeState();
+
+  @override
+  void watch(String target) => watches.add(target);
+
+  @override
+  void unwatch(String target) {}
+
+  @override
+  void refresh(Iterable<String> targets) => refreshes.addAll(targets);
+
+  void show(
+    String? code, {
+    String ip = _exitIp,
+    String node = 'Tokyo 01',
+    ProbePhase phase = ProbePhase.fresh,
+  }) {
+    final info = code == null ? null : IpInfo(ip: ip, countryCode: code);
+    state = RoutedProbeState({
+      routedOutbound: ProbeEntry(phase: phase, value: info),
+      if (info != null) ...{
+        'Another exit with the same address': ProbeEntry(
+          phase: ProbePhase.fresh,
+          value: info.copyWith(),
+        ),
+        node: ProbeEntry(phase: ProbePhase.fresh, value: info),
+      },
+    });
   }
 }
 

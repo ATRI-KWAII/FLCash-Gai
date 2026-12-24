@@ -45,8 +45,9 @@ void main() {
 
       for (final key in expectedKeys) {
         final template = arbByLocale['en']![key] as String;
+        // In a select branch like JP{Japan}, the braces enclose a label.
         final placeholderNames = RegExp(
-          r'\{([A-Za-z_][A-Za-z0-9_]*)\b',
+          r'(?<!\w)\{([A-Za-z_][A-Za-z0-9_]*)\b',
         ).allMatches(template).map((match) => match.group(1)).toSet();
         final argumentCount = placeholderNames.length;
         final arguments = List<dynamic>.filled(argumentCount, 2);
